@@ -58,3 +58,4 @@ eclipse.importer.warning.txt
 #other
 *.csv
 *.xlsx
+.DS_Store
