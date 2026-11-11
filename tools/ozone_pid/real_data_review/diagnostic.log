@@ -1,0 +1,33 @@
+
+	Sponsored License -- for use in support of a program or activity sponsored by MathWorks.
+	Not for government, commercial or other non-sponsored organizational use.
+
+tfest21 center=0 delay=0 fit=-215.19% gain=19.64 stable=1
+tfest21 center=0 delay=1 fit=5.87% gain=19.56 stable=1
+tfest21 center=0 delay=2 fit=-211.46% gain=19.65 stable=1
+tfest21 center=0 delay=3 fit=-209.65% gain=19.66 stable=1
+tfest21 center=0 delay=4 fit=5.59% gain=19.63 stable=1
+tfest21 center=0 delay=6 fit=10.54% gain=19.62 stable=1
+tfest21 center=1 delay=0 fit=-259.77% gain=-0.1837 stable=1
+tfest21 center=1 delay=1 fit=-260.25% gain=-0.04818 stable=1
+tfest21 center=1 delay=2 fit=-263.91% gain=-0.04231 stable=1
+tfest21 center=1 delay=3 fit=-30.66% gain=8.801 stable=1
+tfest21 center=1 delay=4 fit=-262.64% gain=-0.0658 stable=1
+tfest21 center=1 delay=6 fit=-258.57% gain=0.1277 stable=1
+      Method       Centered    DelaySamples    ValidationFit    Stable    DCGain    InputOffset    OutputOffset
+    ___________    ________    ____________    _____________    ______    ______    ___________    ____________
+
+    {'tfest21'}     false           6              10.544       true      19.624            0              0   
+    {'tfest21'}     false           1              5.8683       true      19.561            0              0   
+    {'tfest21'}     false           4              5.5948       true      19.632            0              0   
+    {'arx3'   }     false           1              1.2135       true      21.273            0              0   
+    {'arx3'   }     false           4             -11.823       true      20.472            0              0   
+    {'arx1'   }     false           1             -15.614       true      21.118            0              0   
+    {'arx3'   }     false           3             -17.102       true       21.25            0              0   
+    {'tfest21'}     true            3             -30.659       true      8.8006      -174.86        -3376.4   
+    {'arx2'   }     false           3             -54.728       true      19.496            0              0   
+    {'arx1'   }     false           6             -64.336       false     24.075            0              0   
+    {'arx3'   }     false           6             -83.622       true      15.619            0              0   
+    {'arx2'   }     false           1             -88.377       true       20.16            0              0   
+
+BEST_STABLE_POSITIVE_GAIN_FIT=10.544%

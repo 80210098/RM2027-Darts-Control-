@@ -1,0 +1,29 @@
+
+	Sponsored License -- for use in support of a program or activity sponsored by MathWorks.
+	Not for government, commercial or other non-sponsored organizational use.
+
+direction=-1 tfest order=1 simulation fit=-149.22% stable=1 gain=0
+direction=-1 tfest order=2 simulation fit=-56.45% stable=1 gain=9.4023
+direction=-1 tfest order=3 simulation fit=-353.47% stable=0 gain=9903.9
+direction=-1 iv4 order=1 simulation fit=-905246267198960837902636921946562129505175017619019296887061967174355937178011739977478087017464165527308019433472.00% stable=0 gain=-0.38538
+direction=-1 iv4 order=2 simulation fit=-136.49% stable=0 gain=-3.3444
+direction=-1 iv4 order=3 simulation fit=-4716024690867816839281444311987566100468189820085738358825253562793924509184823943370807747074183237097483357765281667621119915885026511610925688543658550918350576912369581150224582356750961138855559302482755284304677078204304850944.00% stable=0 gain=7.9314
+direction=-1 bj order=1 simulation fit=-157.38% stable=1 gain=9.9196
+direction=-1 bj order=2 simulation fit=-230.61% stable=1 gain=13.723
+direction=-1 bj order=3 simulation fit=-229.08% stable=1 gain=13.325
+direction=1 tfest order=1 simulation fit=-0.30% stable=1 gain=0
+direction=1 tfest order=2 simulation fit=24.51% stable=1 gain=6.8349
+direction=1 tfest order=3 simulation fit=36.05% stable=1 gain=6.7423
+direction=1 iv4 order=1 simulation fit=-227383606277223299510706661395666009512013274815313861498364971561908745231588158495085295591266937628718980356694783351307778101111550927622492900688036215390208.00% stable=0 gain=-0.48862
+direction=1 iv4 order=2 simulation fit=-73814967944297866641295727778343035800108662784.00% stable=0 gain=-0.11035
+[警告: Model response could not be computed successfully. The model may be
+ill-conditioned.] 
+[> 位置：idpack.iddataCompareResp (第 265 行)
+位置: idpack.compareResp (第 32 行)
+位置: compare (第 211 行)
+位置: diagnose_direction (第 24 行)
+位置: run (第 100 行)] 
+direction=1 iv4 order=3 simulation fit=NaN% stable=0 gain=-2.5681
+direction=1 bj order=1 simulation fit=-55.83% stable=1 gain=6.3437
+direction=1 bj order=2 simulation fit=-131.95% stable=1 gain=3.8337
+direction=1 bj order=3 simulation fit=-42.59% stable=1 gain=32963

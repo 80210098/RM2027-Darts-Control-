@@ -1,0 +1,105 @@
+void OnProjectLoad(void) {
+  Project.SetDevice("STM32F407IG");
+  Project.SetHostIF("USB", "");
+  Project.SetTargetIF("SWD");
+  Project.SetTIFSpeed("4 MHz");
+  Project.AddSvdFile("$(ProjectDir)/STM32F407.svd");
+  File.Open("$(ProjectDir)/build/basic_framework.elf");
+  Window.Show("Watched Data 1");
+  Window.Add("Watched Data 1", "g_dart_speed_mps");
+  Edit.RefreshRate("g_dart_speed_mps", 5);
+  Window.Add("Watched Data 1", "g_dart_speed_kmh");
+  Edit.RefreshRate("g_dart_speed_kmh", 5);
+  Window.Add("Watched Data 1", "g_dart_flight_time_us");
+  Edit.RefreshRate("g_dart_flight_time_us", 5);
+  Window.Add("Watched Data 1", "g_dart_measurement_count");
+  Edit.RefreshRate("g_dart_measurement_count", 5);
+  Window.Add("Watched Data 1", "g_dart_result_valid");
+  Edit.RefreshRate("g_dart_result_valid", 5);
+  Window.Add("Watched Data 1", "g_dart_ready");
+  Edit.RefreshRate("g_dart_ready", 5);
+  Window.Add("Watched Data 1", "g_dart_state");
+  Edit.RefreshRate("g_dart_state", 5);
+  Window.Add("Watched Data 1", "g_dart_gate1_level");
+  Edit.RefreshRate("g_dart_gate1_level", 5);
+  Window.Add("Watched Data 1", "g_dart_gate2_level");
+  Edit.RefreshRate("g_dart_gate2_level", 5);
+  Window.Add("Watched Data 1", "g_dart_gate1_edge_count");
+  Edit.RefreshRate("g_dart_gate1_edge_count", 5);
+  Window.Add("Watched Data 1", "g_dart_gate2_edge_count");
+  Edit.RefreshRate("g_dart_gate2_edge_count", 5);
+  Window.Add("Watched Data 1", "g_dart_gate1_trigger_count");
+  Edit.RefreshRate("g_dart_gate1_trigger_count", 5);
+  Window.Add("Watched Data 1", "g_dart_gate2_trigger_count");
+  Edit.RefreshRate("g_dart_gate2_trigger_count", 5);
+  Window.Add("Watched Data 1", "g_dart_gate_distance_mm");
+  Edit.RefreshRate("g_dart_gate_distance_mm", 5);
+  Window.Add("Watched Data 1", "g_dart_result_distance_mm");
+  Edit.RefreshRate("g_dart_result_distance_mm", 5);
+  Window.Add("Watched Data 1", "g_dart_last_error");
+  Edit.RefreshRate("g_dart_last_error", 5);
+  Window.Add("Watched Data 1", "g_dart_rejected_count");
+  Edit.RefreshRate("g_dart_rejected_count", 5);
+  Window.Add("Watched Data 1", "g_dart_timeout_count");
+  Edit.RefreshRate("g_dart_timeout_count", 5);
+  Window.Add("Watched Data 1", "g_dart_order_error_count");
+  Edit.RefreshRate("g_dart_order_error_count", 5);
+  Window.Add("Watched Data 1", "g_dart_retrigger_count");
+  Edit.RefreshRate("g_dart_retrigger_count", 5);
+  Window.Add("Watched Data 1", "g_dart_ambiguous_count");
+  Edit.RefreshRate("g_dart_ambiguous_count", 5);
+  Window.Add("Watched Data 1", "g_dart_result_pending");
+  Edit.RefreshRate("g_dart_result_pending", 5);
+  Window.Add("Watched Data 1", "g_dart_timer_us");
+  Edit.RefreshRate("g_dart_timer_us", 5);
+
+  Window.Add("Watched Data 1", "dart_launch_state.motor_3_target_mm");
+  Edit.RefreshRate("dart_launch_state.motor_3_target_mm", 5);
+  Window.Add("Watched Data 1", "dart_launch_state.motor_3_position_mm");
+  Edit.RefreshRate("dart_launch_state.motor_3_position_mm", 5);
+  Window.Add("Watched Data 1", "dart_launch_state.motor_3_step_count");
+  Edit.RefreshRate("dart_launch_state.motor_3_step_count", 5);
+  Window.Add("Watched Data 1", "dart_launch_state.motor_3_step_active");
+  Edit.RefreshRate("dart_launch_state.motor_3_step_active", 5);
+  Window.Add("Watched Data 1", "dart_launch_state.motor_3_step_armed");
+  Edit.RefreshRate("dart_launch_state.motor_3_step_armed", 5);
+  Window.Add("Watched Data 1", "dart_launch_state.zero_valid_mask");
+  Edit.RefreshRate("dart_launch_state.zero_valid_mask", 5);
+  Window.Add("Watched Data 1", "dart_launch_state.reference_lost_mask");
+  Edit.RefreshRate("dart_launch_state.reference_lost_mask", 5);
+}
+
+// After state=2: stop the mechanism using its normal control, then halt CPU.
+// Ozone Console: Script.Exec("ExportPIDCapture");
+void ExportPIDCapture(void) {
+  int addr;
+  int size;
+  int refaddr;
+  int refsize;
+  if (Debug.IsHalted() != 1) {
+    Util.Log("Export refused: stop the motor, then halt the CPU first.");
+    return;
+  }
+  if (Elf.GetExprValue("g_pid_capture.state") != 2 ||
+      Elf.GetExprValue("g_pid_capture.version") != 3) {
+    Util.Log("Export refused: require frozen format-v3 capture; download new ELF first.");
+    return;
+  }
+  addr = Elf.GetExprValue("&g_pid_capture");
+  size = Elf.GetExprValue("sizeof(g_pid_capture)");
+  refaddr = Elf.GetExprValue("&g_pid_capture_reference");
+  refsize = Elf.GetExprValue("sizeof(g_pid_capture_reference)");
+  if (addr <= 0 || size <= 0 || refaddr <= 0 || refsize <= 0) {
+    Util.Log("Export refused: capture symbols unavailable.");
+    return;
+  }
+  if (Target.SaveMemory("/Users/chen/Documents/Codex/2026-10-19/pid-matlab/outputs/m3508_pid/ozone_reference.bin", refaddr, refsize) != 0) {
+    Util.Log("Reference export failed.");
+    return;
+  }
+  if (Target.SaveMemory("/Users/chen/Documents/Codex/2026-10-19/pid-matlab/outputs/m3508_pid/ozone_motor.bin", addr, size) != 0) {
+    Util.Log("Motor export failed. Export both files again.");
+    return;
+  }
+  Util.Log("PID_EXPORT_OK: ozone_motor.bin + ozone_reference.bin saved. Run info=import_ozone_m3508() in MATLAB.");
+}

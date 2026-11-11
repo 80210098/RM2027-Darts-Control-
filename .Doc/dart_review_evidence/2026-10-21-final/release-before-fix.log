@@ -1,0 +1,15 @@
+ld: warning: pointer not aligned in '_sender_assignment'+0x45 (/private/var/folders/vb/1hw3x69979g55mt4hc7q1mrm0000gn/T/dji_motor-06af23.o)
+ld: warning: pointer not aligned in '_sender_assignment'+0x8A (/private/var/folders/vb/1hw3x69979g55mt4hc7q1mrm0000gn/T/dji_motor-06af23.o)
+ld: warning: pointer not aligned in '_sender_assignment'+0xCF (/private/var/folders/vb/1hw3x69979g55mt4hc7q1mrm0000gn/T/dji_motor-06af23.o)
+ld: warning: pointer not aligned in '_sender_assignment'+0x114 (/private/var/folders/vb/1hw3x69979g55mt4hc7q1mrm0000gn/T/dji_motor-06af23.o)
+ld: warning: pointer not aligned in '_sender_assignment'+0x159 (/private/var/folders/vb/1hw3x69979g55mt4hc7q1mrm0000gn/T/dji_motor-06af23.o)
+Assertion failed: (dart_auto.state == DART_AUTO_FAULT && !servo_on), function test_release_reconnect_window, file test.c, line 300.
+PASS automatic: startup/reconnect arming, 1/2 then simultaneous 3/yaw, settled release 52->33, single shot, cancel
+PASS position/return: actual PID directions, independent speed caps, positive/negative feedforward and current clamps
+PASS robustness: illegal commands, command age, independent driver watchdog, coupled 1/2 stop, reconnect zero lock, explicit re-zero, RC stop, sensor independence
+Traceback (most recent call last):
+  File "/var/folders/vb/1hw3x69979g55mt4hc7q1mrm0000gn/T/dart-old-launch-check-xuldwnre/run.py", line 70, in <module>
+    subprocess.run([str(exe)], check=True,
+  File "/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/subprocess.py", line 528, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/var/folders/vb/1hw3x69979g55mt4hc7q1mrm0000gn/T/dart-integration-5_3pg6mi/test-mode-0']' died with <Signals.SIGABRT: 6>.

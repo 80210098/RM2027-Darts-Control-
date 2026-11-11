@@ -1,0 +1,16 @@
+
+	Sponsored License -- for use in support of a program or activity sponsored by MathWorks.
+	Not for government, commercial or other non-sponsored organizational use.
+
+[警告: 最大间隔偏差 2.10%；按 2% 加 1 us 量化余量接受，原始时间戳保留。] 
+[> 位置：ozone_capture_to_csv (第 83 行)
+位置: review_measured (第 5 行)
+位置: run (第 100 行)] 
+CAN1 ID1: 8000 points, Ts=0.001 s, jitter=2.10%, repeated feedback=0.26%
+1 poles, 0 zeros, delay 0: validation -255.48%
+1 poles, 0 zeros, delay 1: validation -255.48%
+2 poles, 0 zeros, delay 0: validation -255.48%
+2 poles, 0 zeros, delay 1: validation -255.48%
+2 poles, 1 zeros, delay 0: validation 35.76%
+2 poles, 1 zeros, delay 1: validation 37.75%
+MEASURED_REVIEW_REJECTED: 验证拟合度 37.75% 低于门槛 70.00%，请检查数据、延迟范围和负载。

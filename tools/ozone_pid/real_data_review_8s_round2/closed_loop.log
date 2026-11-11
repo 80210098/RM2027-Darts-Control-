@@ -1,0 +1,39 @@
+
+	Sponsored License -- for use in support of a program or activity sponsored by MathWorks.
+	Not for government, commercial or other non-sponsored organizational use.
+
+iv4 order=1: validation SIMULATION 0.79% stable=1 gain=12.935
+iv4 order=2: validation SIMULATION -6651509370846352237805824773183979432832856704638797142365192464258838607717429771210058599951822635225411234658226881761576095426837085878488210556057897287827339350231069818158687334545924818645432171323679365602573951945688610737131238961079910400.00% stable=0 gain=11.089
+[警告: Model response could not be computed successfully. The model may be
+ill-conditioned.] 
+[> 位置：idpack.iddataCompareResp (第 265 行)
+位置: idpack.compareResp (第 32 行)
+位置: compare (第 211 行)
+位置: diagnose_closed_loop (第 23 行)
+位置: run (第 100 行)] 
+iv4 order=3: validation SIMULATION NaN% stable=0 gain=1.8216
+oe order=1: validation SIMULATION -49.27% stable=1 gain=11.183
+oe order=2: validation SIMULATION -46.09% stable=1 gain=11.169
+oe order=3: validation SIMULATION -44.92% stable=1 gain=11.164
+bj order=1: validation SIMULATION -131.52% stable=1 gain=10.557
+bj order=2: validation SIMULATION -137.09% stable=1 gain=10.54
+bj order=3: validation SIMULATION -1173.33% stable=1 gain=3.9467e+06
+ssest order=1: validation SIMULATION -63.11% stable=1 gain=11.014
+ssest order=2: validation SIMULATION -402.58% stable=1 gain=23.643
+ssest order=3: validation SIMULATION -1154.07% stable=1 gain=135.25
+     Method      Order    ValidationSimulationFit    Stable      DCGain      TrainingReportedFit
+    _________    _____    _______________________    ______    __________    ___________________
+
+    {'iv4'  }      3                    NaN          false         1.8216          83.674       
+    {'iv4'  }      1                 0.7896          true          12.935           96.62       
+    {'oe'   }      3                -44.917          true          11.164          85.809       
+    {'oe'   }      2                -46.094          true          11.169          85.619       
+    {'oe'   }      1                -49.269          true          11.183          84.653       
+    {'ssest'}      1                -63.107          true          11.014          97.085       
+    {'bj'   }      1                -131.52          true          10.557          97.907       
+    {'bj'   }      2                -137.09          true           10.54          97.947       
+    {'ssest'}      2                -402.58          true          23.643          97.766       
+    {'ssest'}      3                -1154.1          true          135.25          97.792       
+    {'bj'   }      3                -1173.3          true      3.9467e+06          96.758       
+    {'iv4'  }      2           -6.6515e+249          false         11.089          97.725       
+

@@ -1,0 +1,238 @@
+{
+  "date": "2026-10-21",
+  "default_mode": 1,
+  "files": {
+    ".Doc/dart_final_review_2026-10-21.md": {
+      "bytes": 7724,
+      "sha256": "42863e4a4fe3d746b35cdfc6458b56cf975f23031868219f1951e3e2c7a2c6b8"
+    },
+    ".Doc/dart_handoff_2026-10-21.md": {
+      "bytes": 15608,
+      "sha256": "5df4065ec69f9007365affb5ee6751c73ec7e5171b568c605bd8e7bed48d5e24"
+    },
+    ".Doc/dart_review_evidence/2026-10-21-final/basic_framework.mode0.bin": {
+      "bytes": 74768,
+      "sha256": "d2b128651058294a313ed5b087765a8494d44a5cab785cb83dfe80a9604f71d9"
+    },
+    ".Doc/dart_review_evidence/2026-10-21-final/basic_framework.mode0.elf": {
+      "bytes": 1258240,
+      "sha256": "0607888060a5723d9c171ff12248edef7946f49da944be353ad01b4384a374a4"
+    },
+    ".Doc/dart_review_evidence/2026-10-21-final/basic_framework.mode0.hex": {
+      "bytes": 210376,
+      "sha256": "1c28f6aa09a9b240d7b8e6ec179b098d5dff40085b0597039b7e379d221d8471"
+    },
+    ".Doc/dart_review_evidence/2026-10-21-final/robot_def.mode0.h": {
+      "bytes": 15281,
+      "sha256": "efa1c7e33ead5d7738fa90d0dbba6160f1c0a12d6bfdc3fe7a0a7916459eb19d"
+    },
+    ".Doc/dart_unused_modules_review.md": {
+      "bytes": 15950,
+      "sha256": "f78029be842b38006fb0d313010a6329d5003b8e81f18aead1b95210c6e536df"
+    },
+    "AGENTS.md": {
+      "bytes": 1442,
+      "sha256": "294b754329a69a5f3a5e41fcc998f4b38eb0755d438fb3836606303b1e192416"
+    },
+    "CMakeLists.txt": {
+      "bytes": 5261,
+      "sha256": "112ec7ad11bfa026b43d5edb176b17287c94900dfefabbed1c1716a56b1928f4"
+    },
+    "Src/freertos.c": {
+      "bytes": 8081,
+      "sha256": "3dffc7f0b61d1deb464c91472a202f6b5dbe1dfaf5bc231abb9d32f4aff97886"
+    },
+    "Src/gpio.c": {
+      "bytes": 4010,
+      "sha256": "c290f5b564f16119a99fe3683deaaf7987e39b3665a3923c409249443b027842"
+    },
+    "Src/main.c": {
+      "bytes": 6521,
+      "sha256": "6238ea7113b8f581b19eb4b13f3a39011a6548a7d7eb65f62d6416d8f2c2a4b5"
+    },
+    "Src/tim.c": {
+      "bytes": 18758,
+      "sha256": "884267d363ca62a6de25dae1c90ecfad06fc372f9856cb06d1245f673a36c7ff"
+    },
+    "application/dart/dart.md": {
+      "bytes": 10003,
+      "sha256": "6c02c23bfd61d1a358c9a43a6e79f9c41bf0f8f9fa474249dc905f3b19a11f88"
+    },
+    "application/dart/dart_auto.c": {
+      "bytes": 10541,
+      "sha256": "54261a89004cdf987e68643454c6cd7f4a76dfa197922db6c717db9c30022e8f"
+    },
+    "application/dart/dart_auto.h": {
+      "bytes": 2511,
+      "sha256": "9a9a02ac09500afe92b2773b419fa8c889910150e4c01ae1defb48ebb6301b9c"
+    },
+    "application/dart/dart_cmd.c": {
+      "bytes": 5032,
+      "sha256": "8248f81e9352d9435b795739eb32728ea05b34769b6c61a3a8dc1c395aad10eb"
+    },
+    "application/dart/dart_cmd.h": {
+      "bytes": 598,
+      "sha256": "36127bfa49f45d5582c824a4abf27d4f7d5c46e88654cc9d336033d0a0f5ad8d"
+    },
+    "application/dart/dart_launch.c": {
+      "bytes": 16285,
+      "sha256": "8faee56686179e00be470bc08c2084724f3cd9f7bcb7992b7fb5b077ea09c61b"
+    },
+    "application/dart/dart_launch.h": {
+      "bytes": 540,
+      "sha256": "f3bda645c7846eaf37937490ad285b7e2187950b5ca09c936e47e3b9d21d5636"
+    },
+    "application/dart/dart_servo.c": {
+      "bytes": 1756,
+      "sha256": "21661622977e86e1e84a24f1943c296cc52c8620e4795883246dbb8a69840c79"
+    },
+    "application/dart/dart_servo.h": {
+      "bytes": 327,
+      "sha256": "71be1168dc4d227f73de7cfe92d006280978723709ef6d38f746bc89c387d30b"
+    },
+    "application/dart/dart_tension.c": {
+      "bytes": 378,
+      "sha256": "4a96aa1f75b43eb005fe90d3aeae776e84e92bddf24b0207fb0e9be08c39b2a5"
+    },
+    "application/dart/dart_tension.h": {
+      "bytes": 381,
+      "sha256": "ee4f35072a600d27d31b28f2ea4843c8bd5fb912e614f224e7f2518072f2517a"
+    },
+    "application/dart/dart_yaw.c": {
+      "bytes": 13401,
+      "sha256": "aba56e71190cb6c7b0b1eb41d02cb39953c51346bd412dc6cab6fa7e1a2d3b7e"
+    },
+    "application/dart/dart_yaw.h": {
+      "bytes": 2242,
+      "sha256": "9b5739cf1288f390b71697940ccd2bff8ce685490697daf3c0c0d5b39a764ee9"
+    },
+    "application/robot.c": {
+      "bytes": 645,
+      "sha256": "e23d68c4a181622f443f4f149fa4aff75278046e73fc4816e06c06d7fa7c3681"
+    },
+    "application/robot_def.h": {
+      "bytes": 15281,
+      "sha256": "444f8be365b95002bded1358807726a724357669d3678a6c686442a440af08fa"
+    },
+    "application/robot_task.h": {
+      "bytes": 1224,
+      "sha256": "77a0403f65667b1f6cc0900a9de4cf1faff6027eaf4fd0367dce3e1428fe8bf0"
+    },
+    "bsp/usart/bsp_usart.c": {
+      "bytes": 7033,
+      "sha256": "b992e7aa27a4fb5dc13774f30f6f1ab0b7a508462c275c0a0c47bd98fac26e3f"
+    },
+    "bsp/usart/bsp_usart.h": {
+      "bytes": 2882,
+      "sha256": "8df21cefb2116e016cfdf211008c07d0c500d4a538a56382610dd68c0f461d3c"
+    },
+    "build/basic_framework.bin": {
+      "bytes": 74920,
+      "sha256": "370c443d5fba9d1761e795531785b9052b6d57579d42938d8a487c45363a390e"
+    },
+    "build/basic_framework.elf": {
+      "bytes": 1259028,
+      "sha256": "567cf3a195954151b2e87a9dd904589f33a3b4e837c2e1fe4d4bd889ee69fe5d"
+    },
+    "build/basic_framework.hex": {
+      "bytes": 210802,
+      "sha256": "ead0979504570e7e66d4d83b62736cd0dd81ab07219a78a9b3d1cb1037cf9a8b"
+    },
+    "modules/algorithm/controller.c": {
+      "bytes": 7597,
+      "sha256": "38870d3549b03d8853fb20238224f2f665c22416cac8f6ac97450ba0240a2871"
+    },
+    "modules/algorithm/controller.h": {
+      "bytes": 3946,
+      "sha256": "8a3fab616b7eda75852feef2d8284418f244901b3de114135f2fbba7c471e6e9"
+    },
+    "modules/daemon/daemon.c": {
+      "bytes": 2255,
+      "sha256": "ae617cae07f43086a646d0c57a54c4aa0cfd0d6faf78e64f9ee2009959b28b48"
+    },
+    "modules/daemon/daemon.h": {
+      "bytes": 1921,
+      "sha256": "3fe2801552b67a49288fbab44858f20c543316b918c0526b9010e52d7dfb8c26"
+    },
+    "modules/message_center/message_center.c": {
+      "bytes": 5213,
+      "sha256": "ca23a11cd059811fb8047ea740da39c967ec2be1699f7b35a336ad4d460c7af4"
+    },
+    "modules/message_center/message_center.h": {
+      "bytes": 2776,
+      "sha256": "6136aa360a5e21ebdf38d079bd9d891c240e8165988964e54f306ea9d1010479"
+    },
+    "modules/motor/DJImotor/dji_motor.c": {
+      "bytes": 25752,
+      "sha256": "c3acc2d7833a1cd9668efec6ac64037015e26e07d0bf65443fa720b10fffb4d5"
+    },
+    "modules/motor/DJImotor/dji_motor.h": {
+      "bytes": 5399,
+      "sha256": "7ace69561dff8addc19d2711655f8cf0e71d5735b6ba450eb65c2fa4f10ffafb"
+    },
+    "modules/remote/remote_control.c": {
+      "bytes": 8439,
+      "sha256": "a6bce17f8d89905871a4961550e90cec82e6437ac4d373ec76c6bec5452c9110"
+    },
+    "modules/remote/remote_control.h": {
+      "bytes": 3855,
+      "sha256": "496f8ea597427c741e1ee1128388ae0b79238a1085e86ac9684e4bac0918d796"
+    },
+    "tests/control_io/README.md": {
+      "bytes": 1096,
+      "sha256": "658a9dedd89ecb6ddff7e3c21a41ed99c6e750f6d2d7b4e47a3564a5211fa05d"
+    },
+    "tests/control_io/run.py": {
+      "bytes": 1296,
+      "sha256": "8a48fc7efc44b378a8203ea4eea7b9c614d3065d1ba0c0afb53dbd32c23a7dee"
+    },
+    "tests/control_io/stubs/bsp_dwt.h": {
+      "bytes": 13,
+      "sha256": "b3adf106d95b8934f690943f2921308b90be5b766c4c8ba250c792de56400201"
+    },
+    "tests/control_io/stubs/bsp_log.h": {
+      "bytes": 79,
+      "sha256": "71b445af93aeadddccb828697d2841b2321df92795c6d14e9b550b2481548810"
+    },
+    "tests/control_io/stubs/buzzer.h": {
+      "bytes": 13,
+      "sha256": "b3adf106d95b8934f690943f2921308b90be5b766c4c8ba250c792de56400201"
+    },
+    "tests/control_io/stubs/main.h": {
+      "bytes": 910,
+      "sha256": "a718a59d955dd541fec8af11193946da50aaa6b24847c9af3ce0c07a9d3494b6"
+    },
+    "tests/control_io/stubs/usart.h": {
+      "bytes": 81,
+      "sha256": "9021c8a15c9523f1fd6c33085c3f4fd94717a9ca2a4dd25930b28b971a20df8a"
+    },
+    "tests/control_io/test.c": {
+      "bytes": 7982,
+      "sha256": "1c0c081dbc15509f30f07d0b4f08841c6887877a6a217bbfb3dbb27a852266c6"
+    },
+    "tests/dart_auto/run.py": {
+      "bytes": 1053,
+      "sha256": "2f79cb735a1188b38cccfd7ca559c5dadb2a12513afc24f6178150f440a776c8"
+    },
+    "tests/dart_auto/test.c": {
+      "bytes": 9448,
+      "sha256": "df1f7fb74b682c83a9d2a86d72b1af07007e0e789cd4ea4a9a02f43f76fd8cc9"
+    },
+    "tests/dart_position/run.py": {
+      "bytes": 3201,
+      "sha256": "3fbd6b2a79742bb506a2087eb8ec868c2d566048cd08ff043a10355c5bd835ac"
+    },
+    "tests/dart_position/test.c": {
+      "bytes": 16100,
+      "sha256": "5da5ad833e57a96e60342ff452a0c8b4dda1095fe18c0d775a63d0eaa6cbbe56"
+    },
+    "tests/dart_yaw/run.py": {
+      "bytes": 2563,
+      "sha256": "dc0bfb3231ebb58254e403cd6da3c48e66df762e1c9b2e0b527cef4574bfaac2"
+    },
+    "tests/dart_yaw/test.c": {
+      "bytes": 9185,
+      "sha256": "abd30c51aa280fe507e6dea97fb47daa7037e0f76c3b33364453d5615be0f6ee"
+    }
+  }
+}

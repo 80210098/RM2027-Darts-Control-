@@ -1,0 +1,54 @@
+
+	Sponsored License -- for use in support of a program or activity sponsored by MathWorks.
+	Not for government, commercial or other non-sponsored organizational use.
+
+REFERENCE_IV_SYNTHETIC_OK: fit 99.07%, gain 0.7502 (fictional truth .75), order [3 2 2]
+1 poles, 0 zeros, delay 0: validation -0.01%
+1 poles, 0 zeros, delay 1: validation -0.01%
+Reference-assisted IV best validation SIMULATION fit: 99.07%
+[警告: 使用状态空间表示法实现更高效的离散时滞建模。] 
+[> 位置：tf/feedback_ (第 573 行)
+位置: InputOutputModel/feedback (第 128 行)
+位置: m3508_auto_tune (第 138 行)
+位置: check_reference_iv (第 32 行)
+位置: run (第 100 行)] 
+[警告: 使用状态空间表示法实现更高效的离散时滞建模。] 
+[> 位置：tf/feedback_ (第 573 行)
+位置: InputOutputModel/feedback (第 128 行)
+位置: m3508_auto_tune (第 144 行)
+位置: check_reference_iv (第 32 行)
+位置: run (第 100 行)] 
+
+Source: measured; Ts=0.001 s; validation fit=99.07%
+  tf - 属性:
+
+       Numerator: {[0 0.0300 -0.0027 0.0081]}
+     Denominator: {[1 -1.0478 0.3539 -0.2589]}
+        Variable: 'z^-1'
+         IODelay: 1
+      InputDelay: 0
+     OutputDelay: 0
+       InputName: {''}
+       InputUnit: {''}
+      InputGroup: [1×1 struct]
+      OutputName: {''}
+      OutputUnit: {''}
+     OutputGroup: [1×1 struct]
+           Notes: [0×1 string]
+        UserData: []
+            Name: ''
+              Ts: 1.0000e-03
+        TimeUnit: 'seconds'
+    SamplingGrid: [1×1 struct]
+
+        Loop          Kp        Ki      Kd    Tf
+    ____________    ______    ______    __    __
+
+    "speed_PI"      1.9426    156.58    0     0 
+    "position_P"     14.99         0    0     0 
+
+Speed wc=76.256 rad/s, PM=65.00 deg
+Position wc=15.251 rad/s, PM=81.75 deg
+Saved: /Users/chen/VScode/RM2027-darts-main/tools/ozone_pid/validation/reference_iv/workflow/measured_results
+REFERENCE_IV_INTEGRATION_OK: method=reference_iv, fit=99.07%
+SYNTHETIC ONLY: no measured model success or hardware gains established.

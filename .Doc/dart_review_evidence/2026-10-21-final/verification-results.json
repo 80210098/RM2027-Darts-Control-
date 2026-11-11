@@ -1,0 +1,19 @@
+{
+  "mode1": {
+    "debug_info": true,
+    "debug_line": true,
+    "diagnostic_symbols": true,
+    "auto_armed_symbol": false,
+    "size": 1259028,
+    "sha256": "567cf3a195954151b2e87a9dd904589f33a3b4e837c2e1fe4d4bd889ee69fe5d"
+  },
+  "mode0": {
+    "debug_info": true,
+    "debug_line": true,
+    "diagnostic_symbols": true,
+    "auto_armed_symbol": true,
+    "size": 1258240,
+    "sha256": "0607888060a5723d9c171ff12248edef7946f49da944be353ad01b4384a374a4"
+  },
+  "default_source_mode": 1
+}

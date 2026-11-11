@@ -1,0 +1,165 @@
+
+	Sponsored License -- for use in support of a program or activity sponsored by MathWorks.
+	Not for government, commercial or other non-sponsored organizational use.
+
+REFERENCE_IV_SYNTHETIC_OK: fit 99.07%, gain 0.7502 (fictional truth .75), order [3 2 2]
+1 poles, 0 zeros, delay 0: validation -0.01%
+1 poles, 0 zeros, delay 1: validation -0.01%
+2 poles, 0 zeros, delay 0: validation -0.01%
+2 poles, 0 zeros, delay 1: validation -0.01%
+2 poles, 1 zeros, delay 0: validation 98.80%
+2 poles, 1 zeros, delay 1: validation 99.07%
+Reference-assisted IV best validation SIMULATION fit: 99.07%
+
+Source: measured; Ts=0.001 s; validation fit=98.80%
+  tf - 属性:
+
+       Numerator: {[0 0.0148 0]}
+     Denominator: {[1 -1.4700 0.4897]}
+        Variable: 'z^-1'
+         IODelay: 0
+      InputDelay: 0
+     OutputDelay: 0
+       InputName: {'current_command'}
+       InputUnit: {''}
+      InputGroup: [1×1 struct]
+      OutputName: {'speed'}
+      OutputUnit: {''}
+     OutputGroup: [1×1 struct]
+           Notes: [0×1 string]
+        UserData: []
+            Name: ''
+              Ts: 1.0000e-03
+        TimeUnit: 'seconds'
+    SamplingGrid: [1×1 struct]
+
+        Loop          Kp        Ki      Kd    Tf
+    ____________    ______    ______    __    __
+
+    "speed_PI"      1.9529    157.27    0     0 
+    "position_P"    15.027         0    0     0 
+
+Speed wc=76.432 rad/s, PM=65.00 deg
+Position wc=15.286 rad/s, PM=81.76 deg
+Saved: /Users/chen/VScode/RM2027-darts-main/tools/ozone_pid/validation/reference_iv/workflow/measured_results
+REFERENCE_IV_INTEGRATION_OK: method=tfest, fit=98.80%
+SYNTHETIC ONLY: no measured model success or hardware gains established.
+1 poles, 0 zeros, delay 0: validation -2.91%
+1 poles, 0 zeros, delay 1: validation -2.91%
+2 poles, 0 zeros, delay 0: validation -2.91%
+2 poles, 0 zeros, delay 1: validation -2.91%
+2 poles, 1 zeros, delay 0: validation 99.23%
+2 poles, 1 zeros, delay 1: validation 99.58%
+
+Source: demo; Ts=0.002 s; validation fit=99.23%
+  tf - 属性:
+
+       Numerator: {[0 0.0042 0]}
+     Denominator: {[1 -1.8084 0.8136]}
+        Variable: 'z^-1'
+         IODelay: 0
+      InputDelay: 0
+     OutputDelay: 0
+       InputName: {'current_command'}
+       InputUnit: {''}
+      InputGroup: [1×1 struct]
+      OutputName: {'speed'}
+      OutputUnit: {''}
+     OutputGroup: [1×1 struct]
+           Notes: [0×1 string]
+        UserData: []
+            Name: ''
+              Ts: 0.0020
+        TimeUnit: 'seconds'
+    SamplingGrid: [1×1 struct]
+
+        Loop          Kp        Ki      Kd    Tf
+    ____________    ______    ______    __    __
+
+    "speed_PI"      2.1587    46.656    0     0 
+    "position_P"    5.9679         0    0     0 
+
+Speed wc=30.093 rad/s, PM=65.00 deg
+Position wc=6.019 rad/s, PM=80.16 deg
+Saved: /Users/chen/VScode/RM2027-darts-main/tools/ozone_pid/validation/matlab/demo_results
+DEMO ONLY: synthetic data, not real M3508 gains.
+1 poles, 0 zeros, delay 0: validation -2.91%
+1 poles, 0 zeros, delay 1: validation -2.91%
+2 poles, 0 zeros, delay 0: validation -2.91%
+2 poles, 0 zeros, delay 1: validation -2.91%
+2 poles, 1 zeros, delay 0: validation 99.23%
+2 poles, 1 zeros, delay 1: validation 99.58%
+
+Source: demo; Ts=0.002 s; validation fit=99.23%
+  tf - 属性:
+
+       Numerator: {[0 0.0042 0]}
+     Denominator: {[1 -1.8084 0.8136]}
+        Variable: 'z^-1'
+         IODelay: 0
+      InputDelay: 0
+     OutputDelay: 0
+       InputName: {'current_command'}
+       InputUnit: {''}
+      InputGroup: [1×1 struct]
+      OutputName: {'speed'}
+      OutputUnit: {''}
+     OutputGroup: [1×1 struct]
+           Notes: [0×1 string]
+        UserData: []
+            Name: ''
+              Ts: 0.0020
+        TimeUnit: 'seconds'
+    SamplingGrid: [1×1 struct]
+
+        Loop          Kp        Ki      Kd    Tf
+    ____________    ______    ______    __    __
+
+    "speed_PI"      2.2054    46.656    0     0 
+    "position_P"    5.9679         0    0     0 
+
+Speed wc=30.093 rad/s, PM=65.00 deg
+Position wc=6.019 rad/s, PM=80.16 deg
+Saved: /Users/chen/VScode/RM2027-darts-main/tools/ozone_pid/validation/matlab/demo_results
+DEMO ONLY: synthetic data, not real M3508 gains.
+CAN1 ID1: 2048 points, Ts=0.002 s, jitter=0.00%, repeated feedback=0.00%
+1 poles, 0 zeros, delay 0: validation -80.42%
+1 poles, 0 zeros, delay 1: validation -80.42%
+2 poles, 0 zeros, delay 0: validation -80.42%
+2 poles, 0 zeros, delay 1: validation -80.42%
+2 poles, 1 zeros, delay 0: validation 98.98%
+2 poles, 1 zeros, delay 1: validation 99.28%
+
+Source: measured; Ts=0.002 s; validation fit=98.98%
+  tf - 属性:
+
+       Numerator: {[0 0.0042 0]}
+     Denominator: {[1 -1.8081 0.8134]}
+        Variable: 'z^-1'
+         IODelay: 0
+      InputDelay: 0
+     OutputDelay: 0
+       InputName: {'current_command'}
+       InputUnit: {''}
+      InputGroup: [1×1 struct]
+      OutputName: {'speed'}
+      OutputUnit: {''}
+     OutputGroup: [1×1 struct]
+           Notes: [0×1 string]
+        UserData: []
+            Name: ''
+              Ts: 0.0020
+        TimeUnit: 'seconds'
+    SamplingGrid: [1×1 struct]
+
+        Loop          Kp        Ki      Kd    Tf
+    ____________    ______    ______    __    __
+
+    "speed_PI"      2.2048    46.676    0     0 
+    "position_P"    5.9651         0    0     0 
+
+Speed wc=30.081 rad/s, PM=65.00 deg
+Position wc=6.016 rad/s, PM=80.17 deg
+Saved: /Users/chen/VScode/RM2027-darts-main/tools/ozone_pid/validation/matlab/measured_results
+CHECKS_OK: binary round trip; invalid captures rejected; original and trapezoidal tuning stable.
+ALL FIXTURES SYNTHETIC. NO MOTOR DATA OR HARDWARE GAINS VERIFIED.

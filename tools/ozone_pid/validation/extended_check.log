@@ -1,0 +1,13 @@
+
+	Sponsored License -- for use in support of a program or activity sponsored by MathWorks.
+	Not for government, commercial or other non-sponsored organizational use.
+
+CAN1 ID1: 8000 points, Ts=0.001 s, jitter=0.00%, repeated feedback=0.03%
+CAN1 ID1: 2048 points, Ts=0.001 s, jitter=0.81%, repeated feedback=0.24%
+CAN1 ID1: 8000 points, Ts=0.001 s, jitter=0.00%, repeated feedback=0.03%
+导入成功，原始文件和上一轮 CSV 已自动备份：
+/Users/chen/VScode/RM2027-darts-main/tools/ozone_pid/validation/extended/wrapper/capture_backups/tpc8a495ab_2c5b_47d3_b004_6b014ef3bdb3
+CAN1 ID1: 8000 points, Ts=0.001 s, jitter=0.00%, repeated feedback=0.03%
+导入成功，原始文件和上一轮 CSV 已自动备份：
+/Users/chen/VScode/RM2027-darts-main/tools/ozone_pid/validation/extended/wrapper/capture_backups/tpa593d994_8c3a_4585_937c_b6e9aba7aa48
+EXTENDED_CHECKS_OK: 8000 points; 16-bit wraps; signed commands; legacy format; bad capture rejection; automatic backups; failure preserves active CSV.

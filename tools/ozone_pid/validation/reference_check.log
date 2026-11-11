@@ -1,0 +1,23 @@
+
+	Sponsored License -- for use in support of a program or activity sponsored by MathWorks.
+	Not for government, commercial or other non-sponsored organizational use.
+
+CAN1 ID1: 8000 points, Ts=0.001 s, jitter=0.00%, repeated feedback=0.00%
+CAN1 ID1: 8000 points, Ts=0.001 s, jitter=0.00%, repeated feedback=0.00%
+导入成功，原始文件和上一轮 CSV 已自动备份：
+/Users/chen/VScode/RM2027-darts-main/tools/ozone_pid/validation/reference/capture_backups/tp34beaac7_e156_4326_ad60_bfca78297ea9
+REFERENCE_CHECKS_OK: exact r/u/y roundtrip, gains snapshot, pair ID/state/size/value rejection, paired archive, failure preserves active CSV.
+CAN1 ID1: 8000 points, Ts=0.001 s, jitter=0.00%, repeated feedback=0.03%
+[警告: 最大间隔偏差 2.10%；按 2% 加 1 us 量化余量接受，原始时间戳保留。] 
+[> 位置：ozone_capture_to_csv (第 88 行)
+位置: check_extended (第 25 行)
+位置: run (第 100 行)] 
+CAN1 ID1: 8000 points, Ts=0.001 s, jitter=2.10%, repeated feedback=0.03%
+CAN1 ID1: 2048 points, Ts=0.001 s, jitter=0.81%, repeated feedback=0.24%
+CAN1 ID1: 8000 points, Ts=0.001 s, jitter=0.00%, repeated feedback=0.03%
+导入成功，原始文件和上一轮 CSV 已自动备份：
+/Users/chen/VScode/RM2027-darts-main/tools/ozone_pid/validation/extended/wrapper/capture_backups/tp78045199_fae6_4465_a55d_7b855992fec4
+CAN1 ID1: 8000 points, Ts=0.001 s, jitter=0.00%, repeated feedback=0.03%
+导入成功，原始文件和上一轮 CSV 已自动备份：
+/Users/chen/VScode/RM2027-darts-main/tools/ozone_pid/validation/extended/wrapper/capture_backups/tp909f9b8b_c3bb_4bbb_94e0_366b2bfb8f60
+EXTENDED_CHECKS_OK: 8000 points; 16-bit wraps; signed commands; legacy format; bad capture rejection; automatic backups; failure preserves active CSV.

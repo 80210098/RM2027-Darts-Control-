@@ -1,0 +1,133 @@
+[0/1] Re-running CMake...
+include dir: /Users/chen/VScode/RM2027-darts-main/Drivers
+include dir: /Users/chen/VScode/RM2027-darts-main/Drivers/CMSIS
+include dir: /Users/chen/VScode/RM2027-darts-main/Drivers/CMSIS/Device
+include dir: /Users/chen/VScode/RM2027-darts-main/Drivers/CMSIS/Device/ST
+include dir: /Users/chen/VScode/RM2027-darts-main/Drivers/CMSIS/Device/ST/STM32F4xx
+include dir: /Users/chen/VScode/RM2027-darts-main/Drivers/CMSIS/Device/ST/STM32F4xx/Include
+include dir: /Users/chen/VScode/RM2027-darts-main/Drivers/CMSIS/Include
+include dir: /Users/chen/VScode/RM2027-darts-main/Drivers/STM32F4xx_HAL_Driver
+include dir: /Users/chen/VScode/RM2027-darts-main/Drivers/STM32F4xx_HAL_Driver/Inc
+include dir: /Users/chen/VScode/RM2027-darts-main/Drivers/STM32F4xx_HAL_Driver/Inc/Legacy
+include dir: /Users/chen/VScode/RM2027-darts-main/Drivers/STM32F4xx_HAL_Driver/Src
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/ARM
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/ARM/DSP
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/ARM/DSP/Inc
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/ARM/DSP/Include
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/ARM/DSP/Include/dsp
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/ARM/DSP/Lib
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/STM32_USB_Device_Library
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/STM32_USB_Device_Library/Class
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/STM32_USB_Device_Library/Class/CDC
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Inc
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/STM32_USB_Device_Library/Class/CDC/Src
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/STM32_USB_Device_Library/Core
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/STM32_USB_Device_Library/Core/Inc
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/ST/STM32_USB_Device_Library/Core/Src
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party/FreeRTOS
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party/FreeRTOS/Source
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party/FreeRTOS/Source/CMSIS_RTOS_V2
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party/FreeRTOS/Source/include
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party/FreeRTOS/Source/portable
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party/FreeRTOS/Source/portable/GCC/ARM_CM4F
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party/FreeRTOS/Source/portable/MemMang
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party/SEGGER
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party/SEGGER/Config
+include dir: /Users/chen/VScode/RM2027-darts-main/Middlewares/Third_Party/SEGGER/RTT
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp/adc
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp/can
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp/dwt
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp/flash
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp/gpio
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp/iic
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp/log
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp/pwm
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp/spi
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp/usart
+include dir: /Users/chen/VScode/RM2027-darts-main/bsp/usb
+include dir: /Users/chen/VScode/RM2027-darts-main/modules
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/BMI088
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/RS485
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/TFminiPlus
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/algorithm
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/buzzer
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/can_comm
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/daemon
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/encoder
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/externcmd
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/hx711
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/imu
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/ist8310
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/led
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/master_machine
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/message_center
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/motor
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/motor/DJImotor
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/motor/DMmotor
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/motor/DRmotor
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/motor/HTmotor
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/motor/LKmotor
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/motor/YSmotor
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/motor/servo_motor
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/motor/step_motor
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/oled
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/photo_gate
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/referee
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/remote
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/standard_cmd
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/super_cap
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/tool
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/unicomm
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/vofa
+include dir: /Users/chen/VScode/RM2027-darts-main/modules/watttmeter
+include dir: /Users/chen/VScode/RM2027-darts-main/application
+include dir: /Users/chen/VScode/RM2027-darts-main/application/dart
+include dir: /Users/chen/VScode/RM2027-darts-main/application/gimbal
+include dir: /Users/chen/VScode/RM2027-darts-main/application/load
+include dir: /Users/chen/VScode/RM2027-darts-main/Inc
+-- Minimal optimization, debug info included
+-- Configuring done (0.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /Users/chen/VScode/RM2027-darts-main/build
+[1/31] Building C object CMakeFiles/basic_framework.elf.dir/Src/freertos.c.obj
+[2/31] Building C object CMakeFiles/basic_framework.elf.dir/Src/stm32f4xx_it.c.obj
+[3/31] Building C object CMakeFiles/basic_framework.elf.dir/Src/usart.c.obj
+[4/31] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_auto.c.obj
+[5/31] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_cmd.c.obj
+[6/31] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_servo.c.obj
+[7/31] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_tension.c.obj
+[8/31] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_launch.c.obj
+[9/31] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_yaw.c.obj
+[10/31] Building C object CMakeFiles/basic_framework.elf.dir/application/robot.c.obj
+[11/31] Building C object CMakeFiles/basic_framework.elf.dir/bsp/usart/bsp_usart.c.obj
+[12/31] Building C object CMakeFiles/basic_framework.elf.dir/bsp/can/bsp_can.c.obj
+[13/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/RS485/rs485.c.obj
+[14/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/algorithm/controller.c.obj
+[15/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/can_comm/can_comm.c.obj
+[16/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/buzzer/buzzer.c.obj
+[17/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/externcmd/externcmd.c.obj
+[18/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/message_center/message_center.c.obj
+[19/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/imu/ins_task.c.obj
+[20/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/motor/DJImotor/dji_motor.c.obj
+[21/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/motor/DMmotor/DMmotor.c.obj
+[22/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/motor/DRmotor/DRmotor.c.obj
+[23/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/motor/HTmotor/HT04.c.obj
+[24/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/motor/LKmotor/LKmotor.c.obj
+[25/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/motor/YSmotor/YSA1.c.obj
+[26/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/motor/motor_task.c.obj
+[27/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/remote/remote_control.c.obj
+[28/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/tool/tool.c.obj
+[29/31] Building C object CMakeFiles/basic_framework.elf.dir/modules/vofa/vofa.c.obj
+[30/31] Linking C executable basic_framework.elf; Building hex/bin and reporting executable size
+/Users/chen/Library/Application Support/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin/../lib/gcc/arm-none-eabi/14.3.1/../../../../arm-none-eabi/bin/ld: warning: basic_framework.elf has a LOAD segment with RWX permissions
+Memory region         Used Size  Region Size  %age Used
+          CCMRAM:           0 B        64 KB      0.00%
+             RAM:       78832 B       128 KB     60.14%
+           FLASH:       74448 B         1 MB      7.10%
+   text	   data	    bss	    dec	    hex	filename
+  73588	    848	  77992	 152428	  2536c	basic_framework.elf

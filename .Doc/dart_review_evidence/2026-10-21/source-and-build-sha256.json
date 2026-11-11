@@ -1,0 +1,182 @@
+{
+  "CMakeLists.txt": {
+    "bytes": 5261,
+    "sha256": "112ec7ad11bfa026b43d5edb176b17287c94900dfefabbed1c1716a56b1928f4"
+  },
+  "Src/freertos.c": {
+    "bytes": 8081,
+    "sha256": "3dffc7f0b61d1deb464c91472a202f6b5dbe1dfaf5bc231abb9d32f4aff97886"
+  },
+  "application/dart/dart.md": {
+    "bytes": 8016,
+    "sha256": "78f89bbf13599041079dd73de8744c4ba597fb3859489f08c38aa48861bea62f"
+  },
+  "application/dart/dart_auto.c": {
+    "bytes": 10541,
+    "sha256": "54261a89004cdf987e68643454c6cd7f4a76dfa197922db6c717db9c30022e8f"
+  },
+  "application/dart/dart_auto.h": {
+    "bytes": 2511,
+    "sha256": "9a9a02ac09500afe92b2773b419fa8c889910150e4c01ae1defb48ebb6301b9c"
+  },
+  "application/dart/dart_cmd.c": {
+    "bytes": 5032,
+    "sha256": "8248f81e9352d9435b795739eb32728ea05b34769b6c61a3a8dc1c395aad10eb"
+  },
+  "application/dart/dart_cmd.h": {
+    "bytes": 501,
+    "sha256": "bd73772f899b5dff0fb01a9a61b0123fdcd84750a1b3a21862852bc021e0c2a2"
+  },
+  "application/dart/dart_launch.c": {
+    "bytes": 15167,
+    "sha256": "0598c57f8881a471915c76b9af50ec7ece4ec299652ba975d3e4126d5522dc35"
+  },
+  "application/dart/dart_launch.h": {
+    "bytes": 540,
+    "sha256": "f3bda645c7846eaf37937490ad285b7e2187950b5ca09c936e47e3b9d21d5636"
+  },
+  "application/dart/dart_servo.c": {
+    "bytes": 1756,
+    "sha256": "21661622977e86e1e84a24f1943c296cc52c8620e4795883246dbb8a69840c79"
+  },
+  "application/dart/dart_servo.h": {
+    "bytes": 327,
+    "sha256": "71be1168dc4d227f73de7cfe92d006280978723709ef6d38f746bc89c387d30b"
+  },
+  "application/dart/dart_tension.c": {
+    "bytes": 378,
+    "sha256": "4a96aa1f75b43eb005fe90d3aeae776e84e92bddf24b0207fb0e9be08c39b2a5"
+  },
+  "application/dart/dart_tension.h": {
+    "bytes": 381,
+    "sha256": "ee4f35072a600d27d31b28f2ea4843c8bd5fb912e614f224e7f2518072f2517a"
+  },
+  "application/dart/dart_yaw.c": {
+    "bytes": 13031,
+    "sha256": "f185ce2762142229e3a835dd9cfad2db62d029e62a2e49376c809c6ead50a80d"
+  },
+  "application/dart/dart_yaw.h": {
+    "bytes": 2108,
+    "sha256": "1aa33c892c91154e09535d9e3da0aba3af458bfff0bf47f59c0187f799284bc7"
+  },
+  "application/robot_def.h": {
+    "bytes": 15281,
+    "sha256": "444f8be365b95002bded1358807726a724357669d3678a6c686442a440af08fa"
+  },
+  "bsp/usart/bsp_usart.c": {
+    "bytes": 7033,
+    "sha256": "b992e7aa27a4fb5dc13774f30f6f1ab0b7a508462c275c0a0c47bd98fac26e3f"
+  },
+  "bsp/usart/bsp_usart.h": {
+    "bytes": 2882,
+    "sha256": "8df21cefb2116e016cfdf211008c07d0c500d4a538a56382610dd68c0f461d3c"
+  },
+  "build/basic_framework.bin": {
+    "bytes": 74448,
+    "sha256": "4916e10c846bb117f0f956a17ba9bd1ace63e8c5a0c01b34917014ef8b33841d"
+  },
+  "build/basic_framework.elf": {
+    "bytes": 1251648,
+    "sha256": "e325536256c20f212f86e0a45fd67314647a78ee13893a1d6416bfff53b7144c"
+  },
+  "build/basic_framework.hex": {
+    "bytes": 209468,
+    "sha256": "8de20f44e91212545ac691e19f0d741de38d4e5147a93045bcfd76a4d029c13f"
+  },
+  "modules/algorithm/controller.c": {
+    "bytes": 7597,
+    "sha256": "38870d3549b03d8853fb20238224f2f665c22416cac8f6ac97450ba0240a2871"
+  },
+  "modules/algorithm/controller.h": {
+    "bytes": 3946,
+    "sha256": "8a3fab616b7eda75852feef2d8284418f244901b3de114135f2fbba7c471e6e9"
+  },
+  "modules/message_center/message_center.c": {
+    "bytes": 5213,
+    "sha256": "ca23a11cd059811fb8047ea740da39c967ec2be1699f7b35a336ad4d460c7af4"
+  },
+  "modules/message_center/message_center.h": {
+    "bytes": 2776,
+    "sha256": "6136aa360a5e21ebdf38d079bd9d891c240e8165988964e54f306ea9d1010479"
+  },
+  "modules/motor/DJImotor/dji_motor.c": {
+    "bytes": 24796,
+    "sha256": "a543e1e7ed12c87d7284a858ec790356e820fa25a36128e57d36214c29afdaf5"
+  },
+  "modules/motor/DJImotor/dji_motor.h": {
+    "bytes": 5102,
+    "sha256": "3cff75bc7b52a72db572ccff651403eef05112ba4fd695f44dddd608e1bb2ed4"
+  },
+  "modules/remote/remote_control.c": {
+    "bytes": 8439,
+    "sha256": "a6bce17f8d89905871a4961550e90cec82e6437ac4d373ec76c6bec5452c9110"
+  },
+  "modules/remote/remote_control.h": {
+    "bytes": 3855,
+    "sha256": "496f8ea597427c741e1ee1128388ae0b79238a1085e86ac9684e4bac0918d796"
+  },
+  "tests/control_io/README.md": {
+    "bytes": 1096,
+    "sha256": "658a9dedd89ecb6ddff7e3c21a41ed99c6e750f6d2d7b4e47a3564a5211fa05d"
+  },
+  "tests/control_io/run.py": {
+    "bytes": 1296,
+    "sha256": "8a48fc7efc44b378a8203ea4eea7b9c614d3065d1ba0c0afb53dbd32c23a7dee"
+  },
+  "tests/control_io/stubs/bsp_dwt.h": {
+    "bytes": 13,
+    "sha256": "b3adf106d95b8934f690943f2921308b90be5b766c4c8ba250c792de56400201"
+  },
+  "tests/control_io/stubs/bsp_log.h": {
+    "bytes": 79,
+    "sha256": "71b445af93aeadddccb828697d2841b2321df92795c6d14e9b550b2481548810"
+  },
+  "tests/control_io/stubs/buzzer.h": {
+    "bytes": 13,
+    "sha256": "b3adf106d95b8934f690943f2921308b90be5b766c4c8ba250c792de56400201"
+  },
+  "tests/control_io/stubs/main.h": {
+    "bytes": 910,
+    "sha256": "a718a59d955dd541fec8af11193946da50aaa6b24847c9af3ce0c07a9d3494b6"
+  },
+  "tests/control_io/stubs/usart.h": {
+    "bytes": 81,
+    "sha256": "9021c8a15c9523f1fd6c33085c3f4fd94717a9ca2a4dd25930b28b971a20df8a"
+  },
+  "tests/control_io/test.c": {
+    "bytes": 7982,
+    "sha256": "1c0c081dbc15509f30f07d0b4f08841c6887877a6a217bbfb3dbb27a852266c6"
+  },
+  "tests/dart_auto/run.py": {
+    "bytes": 1053,
+    "sha256": "2f79cb735a1188b38cccfd7ca559c5dadb2a12513afc24f6178150f440a776c8"
+  },
+  "tests/dart_auto/test.c": {
+    "bytes": 9448,
+    "sha256": "df1f7fb74b682c83a9d2a86d72b1af07007e0e789cd4ea4a9a02f43f76fd8cc9"
+  },
+  "tests/dart_position/run.py": {
+    "bytes": 3158,
+    "sha256": "030f7b289a16589cf9a41ea389a3c58ff122c64cdaff7183901ab366f3e6577d"
+  },
+  "tests/dart_position/test.c": {
+    "bytes": 13207,
+    "sha256": "fc57ed7dbcc6e5d00a69b6d6ed13c22117baee128774090ad1ed6ca50e8bbdd7"
+  },
+  "tests/dart_yaw/run.py": {
+    "bytes": 2563,
+    "sha256": "dc0bfb3231ebb58254e403cd6da3c48e66df762e1c9b2e0b527cef4574bfaac2"
+  },
+  "tests/dart_yaw/test.c": {
+    "bytes": 8985,
+    "sha256": "c21e621fead3e0d07e6c52e04b7fd4c0eed0cf9af25b9b8796483f9c5d5e900d"
+  },
+  ".Doc/dart_handoff_2026-10-21.md": {
+    "bytes": 14449,
+    "sha256": "1066d462bfdcd97c731f419613e38b20c704e6f0991e6d2d27c5bbfc0964c805"
+  },
+  ".Doc/dart_unused_modules_review.md": {
+    "bytes": 15895,
+    "sha256": "5e32119cee115ec59ffb9448e997f79fadf40fa10a48dd76c3aaae10e268e395"
+  }
+}

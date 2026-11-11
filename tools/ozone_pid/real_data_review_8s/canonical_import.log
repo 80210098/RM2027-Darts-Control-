@@ -1,0 +1,24 @@
+
+	Sponsored License -- for use in support of a program or activity sponsored by MathWorks.
+	Not for government, commercial or other non-sponsored organizational use.
+
+[警告: 最大间隔偏差 2.10%；按 2% 加 1 us 量化余量接受，原始时间戳保留。] 
+[> 位置：ozone_capture_to_csv (第 83 行)
+位置: import_ozone_m3508 (第 19 行)] 
+CAN1 ID1: 8000 points, Ts=0.001 s, jitter=2.10%, repeated feedback=0.26%
+导入成功，原始文件和上一轮 CSV 已自动备份：
+/Users/chen/Documents/Codex/2026-10-19/pid-matlab/outputs/m3508_pid/capture_backups/tpeb844b20_ec8f_4b36_8069_7b344b635087
+                        source: "/Users/chen/Documents/Codex/2026-10-19/pid-matlab/outputs/m3508_pid/capture_backups/tpeb844b20_ec8f_4b36_8069_7b344b635087/ozone_motor.bin"
+                       csvFile: "/Users/chen/Documents/Codex/2026-10-19/pid-matlab/outputs/m3508_pid/motor_data.csv"
+                    sampleTime: 0.0010
+             maxJitterFraction: 0.0210
+                         count: 8000
+                        canBus: 1
+                       motorId: 1
+                 feedbackEpoch: 0
+               speedPIDImprove: 7
+              feedforwardFlags: 1
+      repeatedFeedbackFraction: 0.0026
+                 formatVersion: 2
+    timestampResolutionSeconds: 1.0000e-06
+

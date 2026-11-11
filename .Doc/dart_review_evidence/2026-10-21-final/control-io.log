@@ -1,0 +1,6 @@
+PASS: DBUS frame length/ranges/switches, snapshot, startup and timeout
+PASS: queue depth 1, FIFO/drop-oldest, subscribers, atomic copy and IRQ restore
+PASS: existing no-argument USART callbacks, actual length and buffer bounds
+PASS: DBUS frame length/ranges/switches, snapshot, startup and timeout
+PASS: queue depth 3, FIFO/drop-oldest, subscribers, atomic copy and IRQ restore
+PASS: existing no-argument USART callbacks, actual length and buffer bounds

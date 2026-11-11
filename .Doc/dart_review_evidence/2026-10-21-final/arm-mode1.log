@@ -1,0 +1,25 @@
+[1/18] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_cmd.c.obj
+[2/18] Building C object CMakeFiles/basic_framework.elf.dir/Src/stm32f4xx_it.c.obj
+[3/18] Building C object CMakeFiles/basic_framework.elf.dir/Src/usart.c.obj
+[4/18] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_auto.c.obj
+[5/18] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_tension.c.obj
+[6/18] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_servo.c.obj
+[7/18] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_launch.c.obj
+[8/18] Building C object CMakeFiles/basic_framework.elf.dir/application/dart/dart_yaw.c.obj
+[9/18] Building C object CMakeFiles/basic_framework.elf.dir/application/robot.c.obj
+[10/18] Building C object CMakeFiles/basic_framework.elf.dir/bsp/can/bsp_can.c.obj
+[11/18] Building C object CMakeFiles/basic_framework.elf.dir/modules/RS485/rs485.c.obj
+[12/18] Building C object CMakeFiles/basic_framework.elf.dir/modules/buzzer/buzzer.c.obj
+[13/18] Building C object CMakeFiles/basic_framework.elf.dir/modules/can_comm/can_comm.c.obj
+[14/18] Building C object CMakeFiles/basic_framework.elf.dir/modules/externcmd/externcmd.c.obj
+[15/18] Building C object CMakeFiles/basic_framework.elf.dir/modules/motor/DJImotor/dji_motor.c.obj
+[16/18] Building C object CMakeFiles/basic_framework.elf.dir/modules/motor/motor_task.c.obj
+[17/18] Building C object CMakeFiles/basic_framework.elf.dir/modules/tool/tool.c.obj
+[18/18] Linking C executable basic_framework.elf; Building hex/bin and reporting executable size
+/Users/chen/Library/Application Support/stm32cube/bundles/gnu-tools-for-stm32/14.3.1+st.2/bin/../lib/gcc/arm-none-eabi/14.3.1/../../../../arm-none-eabi/bin/ld: warning: basic_framework.elf has a LOAD segment with RWX permissions
+Memory region         Used Size  Region Size  %age Used
+          CCMRAM:           0 B        64 KB      0.00%
+             RAM:       78832 B       128 KB     60.14%
+           FLASH:       74920 B         1 MB      7.14%
+   text	   data	    bss	    dec	    hex	filename
+  74060	    848	  77992	 152900	  25544	basic_framework.elf
