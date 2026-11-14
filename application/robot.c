@@ -16,6 +16,7 @@
 #include "dart_launch.h"
 #include "hx711.h"
 #include "dart_speed_board.h"
+#include "dart_vision.h"
 
 void RobotInit()
 {
@@ -24,6 +25,8 @@ void RobotInit()
     BSPInit();
     HX711Init();
     DartSpeedBoard_Init();
+    DartVisionInit();
+    DartVisionUSBInit();
     DartCmdInit();
     DartLaunchInit();
 

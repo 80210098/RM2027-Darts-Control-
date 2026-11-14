@@ -26,6 +26,7 @@
 /* USER CODE BEGIN Includes */
 #include "hx711.h"
 #include "dart_speed_board.h"
+#include "dart_vision.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -166,6 +167,7 @@ void StartDefaultTask(void *argument)
     for (;;) {
         DartSpeedBoard_Process();
         HX711Poll(); // 无数据立即返回，兼容模块的 10/80 SPS
+        DartVisionUSBPoll(HAL_GetTick());
         osDelay(1);
     }
   /* USER CODE END StartDefaultTask */

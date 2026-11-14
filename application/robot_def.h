@@ -28,6 +28,21 @@
 #define DART_MOTOR_REMOTE_DEADBAND 10
 #define DART_COMMAND_TIMEOUT_MS 20u // 控制指令过期后零电流停机；HAL 毫秒时基
 
+/* USB 视觉 yaw：默认手动。侧拨轮回中后拨正端进入视觉，负端回手动；
+ * 右摇杆横向越过死区立即接管，禁能/失联复位为手动。 */
+#define DART_VISION_DIAL_TRIGGER 400
+#define DART_VISION_DIAL_CENTER 100
+#define DART_VISION_LINK_TIMEOUT_MS 500u
+#define DART_VISION_TICKET_TIMEOUT_MS 500u
+#define DART_VISION_SETTLE_MS 200u
+#define DART_VISION_SETTLE_ANGLE_DEG 0.03f
+#define DART_VISION_SETTLE_RATE_DPS 0.02f
+#define DART_VISION_DEADBAND_DEG 0.02f
+#define DART_VISION_CORRECTION_GAIN 0.7f
+#define DART_VISION_MAX_STEP_DEG 0.25f
+#define DART_VISION_MAX_ERROR_MDEG 10000
+#define DART_VISION_STATUS_PERIOD_MS 20u
+
 /* ==================== 3 号丝杆手动步进：常改这里 ====================
  * 左摇杆左右：每次从中位拨出移动一个 STEP_MM，持续拨住不连走。
  * 必须回中后才能再次触发，直接从一侧拨到另一侧不会触发第二步。
@@ -291,6 +306,7 @@ typedef struct {
     uint16_t servo_angle_deg;
     float yaw_target_deg; // 镖架角度，不是电机转子角度
     float yaw_rate_dps;   // 遥控模式的镖架角速度
+    uint8_t yaw_vision;   // 0 手动 yaw；1 USB 视觉 yaw，仅在遥控运动模式有效
     uint32_t auto_cycle_id; // 每次有效启动沿递增；0 不启动
     uint32_t issued_ms;
 } DartLaunch_Ctrl_Cmd_s;

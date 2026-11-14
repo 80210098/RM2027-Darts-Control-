@@ -2,6 +2,7 @@
 
 #include "dart_auto.h"
 #include "dart_yaw.h"
+#include "dart_vision.h"
 #include "remote_control.h"
 #include "dart_servo.h"
 #include "dji_motor.h"
@@ -329,6 +330,17 @@ void DartLaunchTask(void)
         (dart_cmd.motion_mode == DART_REMOTE_SPEED || dart_cmd.motion_mode == DART_AUTO_SEQUENCE ||
          dart_cmd.motion_mode == DART_MOVE_TO_TARGET || dart_cmd.motion_mode == DART_RETURN_HOME);
     uint8_t enabled = valid && dart_cmd.enable == DART_LAUNCH_ENABLED;
+    uint8_t vision_selected = dart_cmd.motion_mode == DART_REMOTE_SPEED && dart_cmd.yaw_vision == 1;
+    DartVisionFeedback vision_feedback = {
+        .angle_deg = dart_yaw.estimated_angle_deg,
+        .rate_dps = dart_yaw.estimated_rate_dps,
+        .min_deg = dart_yaw.effective_min_angle_deg,
+        .max_deg = dart_yaw.effective_max_angle_deg,
+        .epoch = dart_yaw.feedback_epoch,
+        .fault = (uint16_t)dart_yaw.fault,
+        .ready = DartYawReferenceReady(),
+    };
+    float vision_target = DartVisionStep(enabled, vision_selected, &vision_feedback, now);
     dart_launch_state.command_valid = valid;
     dart_launch_state.command_age_ms = now - dart_cmd.issued_ms;
     UpdateZeroRequest(valid && !enabled);
@@ -424,7 +436,10 @@ void DartLaunchTask(void)
         }
         else { DartMotorStop(dart_motor_1, 0); DartMotorStop(dart_motor_2, 1); }
         DartMotor3RunStep(ready[2]);
-        DartYawUpdate(1, 1, 0, dart_cmd.yaw_rate_dps, dt);
+        if (vision_selected)
+            DartYawUpdate(1, 0, vision_target, 0, dt);
+        else
+            DartYawUpdate(1, 1, 0, dart_cmd.yaw_rate_dps, dt);
     }
     else
     {

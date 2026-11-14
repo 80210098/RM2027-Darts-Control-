@@ -9,6 +9,7 @@
 #include "dart_launch.h"
 #include "dart_auto.h"
 #include "dart_yaw.h"
+#include "dart_vision.h"
 #include "remote_control.h"
 #include "message_center.h"
 
@@ -139,6 +140,55 @@ static void direct_remote(void)
     command.motor_3_step_input = -DART_MOTOR_REMOTE_FULL_SCALE;
 }
 #if DART_REMOTE_CONTROL_MODE
+static void vision_send(DVFrame packet)
+{
+    uint8_t bytes[DV_PACKET_SIZE];
+    DVEncode(&packet, bytes);
+    DartVisionReceive(bytes, sizeof(bytes));
+}
+static void test_vision_yaw(void)
+{
+    online = 1;
+    memset(&remote[0], 0, sizeof(remote[0]));
+    remote[0].rc.switch_right = 3;
+    tick_rc();
+    remote[0].rc.dial = 660;
+    remote[0].rc.switch_right = 1;
+    tick_rc();
+    assert(!command.yaw_vision); // Holding the dial at power-on/re-enable does not select vision.
+    remote[0].rc.dial = 0; tick_rc();
+    remote[0].rc.dial = 660; tick_rc();
+    assert(command.yaw_vision && dart_vision.selected);
+    DVFrame packet = {.type=DV_HELLO, .session=98765, .sequence=1};
+    vision_send(packet); tick_rc();
+    for (unsigned i=0; i<DART_VISION_SETTLE_MS+5; ++i) { follow_targets(); tick_rc(); }
+    assert(dart_vision.capture_ready);
+    float base = dart_yaw.estimated_angle_deg;
+    packet = (DVFrame){.type=DV_OBSERVATION, .session=98765, .sequence=2,
+        .ticket=dart_vision.ticket, .tick=dart_vision.ticket_tick,
+        .yaw=100, .flags=DV_TARGET_VALID, .auxiliary=60};
+    vision_send(packet); tick_rc();
+    assert(dart_vision.accepted == 1);
+    assert(fabsf(dart_yaw.target_angle_deg - base - .07f) < .001f);
+    float goal = dart_yaw.target_angle_deg;
+    for (unsigned i=0; i<100; ++i) { follow_targets(); tick_rc(); }
+    assert(dart_yaw.target_angle_deg == goal); // One frame must not accumulate at 1 kHz.
+    remote[0].rc.rocker_r_ = 100; tick_rc();
+    assert(!command.yaw_vision && !dart_vision.selected && command.yaw_rate_dps < 0);
+    remote[0].rc.rocker_r_ = 0; tick_rc();
+    assert(!command.yaw_vision); // Held positive dial cannot immediately re-enter vision.
+    remote[0].rc.dial = 0; tick_rc();
+    remote[0].rc.dial = 660; tick_rc();assert(command.yaw_vision);
+    remote[0].rc.dial = 0; tick_rc();
+    remote[0].rc.dial = -660; tick_rc();assert(!command.yaw_vision);
+    remote[0].rc.dial = 0; tick_rc();
+    remote[0].rc.dial = 660; tick_rc();assert(command.yaw_vision);
+    online = 0; tick_rc();zero_output();assert(!command.yaw_vision);
+    online = 1; tick_rc();assert(!command.yaw_vision);
+    remote[0].rc.switch_right = 3; tick_rc();zero_output();
+    remote[0].rc.dial = 0;
+    puts("PASS visual yaw: neutral-armed dial, one-shot relative correction, manual takeover, negative-dial return, RC loss reset");
+}
 static void test_mode(void)
 {
     remote[0].rc.switch_right = 1; remote[0].rc.switch_left = 1;
@@ -404,7 +454,7 @@ static void test_release_reconnect_window(void)
 }
 int main(void)
 {
-    DartCmdInit();DartLaunchInit();assert(can_count==4);
+    DartVisionInit();DartCmdInit();DartLaunchInit();assert(can_count==4);
     for(unsigned i=0;i<4;++i) {
         assert(can[i].rx_id==0x201+i);
         assert(motor(i)->motor_settings.close_loop_type==(ANGLE_LOOP|SPEED_LOOP));
@@ -415,7 +465,11 @@ int main(void)
     motor(0)->motor_controller.speed_PID.Kp=motor(1)->motor_controller.speed_PID.Kp=8;
     motor(0)->motor_controller.speed_PID.Ki=motor(1)->motor_controller.speed_PID.Ki=0;
     motor(2)->motor_controller.speed_PID.Kp=10;
-    test_encoder();test_mode();test_motor3_step_lifecycle();test_positions_and_feedforward();test_failures();
+    test_encoder();test_mode();
+#if DART_REMOTE_CONTROL_MODE
+    test_vision_yaw();
+#endif
+    test_motor3_step_lifecycle();test_positions_and_feedforward();test_failures();
     test_release_reconnect_window();
     PIDInstance pid;PID_Init_Config_s conf={.Kp=2,.MaxOut=10,.DeadBand=.01f};
     PIDInit(&pid,&conf);assert(fabsf(PIDCalculate(&pid,0,.25f)-.5f)<1e-6f);

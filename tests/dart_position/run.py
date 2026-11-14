@@ -44,7 +44,7 @@ extern CAN_HandleTypeDef hcan1, hcan2;
 #include <stdint.h>
 #include "main.h"
 typedef struct {
- struct { int16_t rocker_l1, rocker_r1, rocker_l_, rocker_r_; uint8_t switch_right, switch_left; } rc;
+ struct { int16_t rocker_l1, rocker_r1, rocker_l_, rocker_r_, dial; uint8_t switch_right, switch_left; } rc;
 } RC_ctrl_t;
 #define TEMP 0
 #define switch_is_up(x) ((x) == 1)
@@ -62,11 +62,11 @@ with tempfile.TemporaryDirectory(prefix='dart-integration-') as tmp:
         (tmp / name).write_text(source)
     includes = [tmp, ROOT/'application', ROOT/'application/dart', ROOT/'modules/algorithm',
                 ROOT/'modules/motor', ROOT/'modules/motor/DJImotor', ROOT/'modules/daemon',
-                ROOT/'modules/message_center', ROOT/'bsp/can']
+                ROOT/'modules/message_center', ROOT/'bsp/can', ROOT/'modules/dart_vision']
     sources = [ROOT/'tests/dart_position/test.c'] + [ROOT/'application/dart'/f'{x}.c'
         for x in ['dart_cmd', 'dart_launch', 'dart_auto', 'dart_yaw']]
     sources += [ROOT/'modules/motor/DJImotor/dji_motor.c', ROOT/'modules/algorithm/controller.c']
-    sources += [tmp/'dji_pid_capture_stub.c']
+    sources += [tmp/'dji_pid_capture_stub.c', ROOT/'modules/dart_vision/dart_vision.c']
     cmd = [os.environ.get('CC', 'cc'), '-std=gnu17', '-Wall', '-Wextra', '-Werror',
            '-Wno-unused-variable', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
            '-include', str(tmp/'user_lib.h')]
