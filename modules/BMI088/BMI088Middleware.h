@@ -3,6 +3,9 @@
 
 #include "main.h"
 
+void BMI088ClearSPIError(void);
+uint8_t BMI088SPIHealthy(void);
+
 #define BMI088_USE_SPI
 //#define BMI088_USE_IIC
 

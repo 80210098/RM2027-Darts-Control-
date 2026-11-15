@@ -8,19 +8,17 @@ typedef struct {
     uint8_t ready;
 } DartVisionFeedback;
 typedef struct {
-    uint32_t session, ticket, ticket_tick, received, accepted, rejected, overflow;
-    uint32_t last_sequence, rx_age_ms;
-    float target_deg, error_deg;
-    uint8_t link_online, selected, enabled, capture_ready, aligned;
+    uint32_t received, accepted, rejected, overflow, rx_age_ms;
+    float target_deg, received_yaw_deg;
+    uint8_t link_online, selected, enabled;
 } DartVisionDebug;
 extern volatile DartVisionDebug dart_vision;
 void DartVisionInit(void);
-/* IRQ producer: bounded copy only; parsing and all control run in launch task. */
 void DartVisionReceive(const uint8_t *bytes, size_t size);
-/* Returns absolute frame target. Manual caller ignores it. Never changes other axes. */
+/* Host yaw is an absolute target relative to the established mechanical zero, degrees. */
 float DartVisionStep(uint8_t enabled,uint8_t selected,const DartVisionFeedback *feedback,uint32_t now_ms);
-void DartVisionGetStatus(DVFrame *out);
-/* USB adapter: init registers callbacks before the USB device is started; poll in default task. */
+/* Encoder-estimated mechanical yaw; valid in manual mode too, expires after 100 ms. */
+uint8_t DartVisionGetYawSnapshot(float *yaw_deg,uint32_t now_ms);
 void DartVisionUSBInit(void);
 void DartVisionUSBPoll(uint32_t now_ms);
 #endif

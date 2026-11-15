@@ -2,6 +2,9 @@
 #include "main.h"
 
 SPI_HandleTypeDef *BMI088_SPI;
+static uint8_t spi_error;
+void BMI088ClearSPIError(void) { spi_error = 0; }
+uint8_t BMI088SPIHealthy(void) { return spi_error == 0; }
 
 void BMI088_ACCEL_NS_L(void)
 {
@@ -23,7 +26,8 @@ void BMI088_GYRO_NS_H(void)
 
 uint8_t BMI088_read_write_byte(uint8_t txdata)
 {
-    uint8_t rx_data;
-    HAL_SPI_TransmitReceive(BMI088_SPI, &txdata, &rx_data, 1, 1000);
+    uint8_t rx_data = 0;
+    if (HAL_SPI_TransmitReceive(BMI088_SPI, &txdata, &rx_data, 1, 2) != HAL_OK)
+        spi_error = 1;
     return rx_data;
 }

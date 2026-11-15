@@ -51,14 +51,14 @@ static void IMU_Temperature_Ctrl(void)
 }
 
 // 使用加速度计的数据初始化Roll和Pitch,而Yaw置0,这样可以避免在初始时候的姿态估计误差
-static void InitQuaternion(float *init_q4)
+static uint8_t InitQuaternion(float *init_q4)
 {
     float acc_init[3]     = {0};
     float gravity_norm[3] = {0, 0, 1}; // 导航系重力加速度矢量,归一化后为(0,0,1)
     float axis_rot[3]     = {0};       // 旋转轴
     // 读取100次加速度计数据,取平均值作为初始值
     for (uint8_t i = 0; i < 100; ++i) {
-        BMI088_Read(&BMI088);
+        if (!BMI088_Read(&BMI088)) return 0;
         acc_init[X] += BMI088.Accel[X];
         acc_init[Y] += BMI088.Accel[Y];
         acc_init[Z] += BMI088.Accel[Z];
@@ -66,26 +66,34 @@ static void InitQuaternion(float *init_q4)
     }
     for (uint8_t i = 0; i < 3; ++i)
         acc_init[i] /= 100;
-    Norm3d(acc_init);
+    float norm = sqrtf(Dot3d(acc_init, acc_init));
+    if (!isfinite(norm) || norm < 1.0f) return 0;
+    for (unsigned i=0; i<3; ++i) acc_init[i] /= norm;
     // 计算原始加速度矢量和导航系重力加速度矢量的夹角
-    float angle = acosf(Dot3d(acc_init, gravity_norm));
+    float cosine = fmaxf(-1.0f, fminf(1.0f, Dot3d(acc_init, gravity_norm)));
+    float angle = acosf(cosine);
     Cross3d(acc_init, gravity_norm, axis_rot);
-    Norm3d(axis_rot);
+    float axis_norm = sqrtf(Dot3d(axis_rot, axis_rot));
+    if (axis_norm < 1e-6f) {
+        init_q4[0] = cosine >= 0 ? 1.0f : 0.0f;
+        init_q4[1] = cosine >= 0 ? 0.0f : 1.0f;
+        init_q4[2] = init_q4[3] = 0;
+        return 1;
+    }
+    for (unsigned i=0; i<3; ++i) axis_rot[i] /= axis_norm;
     init_q4[0] = cosf(angle / 2.0f);
     for (uint8_t i = 0; i < 2; ++i)
         init_q4[i + 1] = axis_rot[i] * sinf(angle / 2.0f); // 轴角公式,第三轴为0(没有z轴分量)
+    return 1;
 }
 
 attitude_t *INS_Init(void)
 {
-    if (!INS.init)
-        INS.init = 1;
-    else
+    if (INS.init)
         return (attitude_t *)&INS;
-
-    HAL_TIM_PWM_Start(&htim10, TIM_CHANNEL_1);
-
-    while (BMI088Init(&hspi1, 1) != BMI088_NO_ERROR);
+    INS_InvalidateQuaternion();
+    /* One attempt; the dedicated task retries without blocking motor control. */
+    if (BMI088Init(&hspi1, 1) != BMI088_NO_ERROR) return NULL;
     IMU_Param.scale[X] = 1;
     IMU_Param.scale[Y] = 1;
     IMU_Param.scale[Z] = 1;
@@ -95,7 +103,7 @@ attitude_t *INS_Init(void)
     IMU_Param.flag     = 1;
 
     float init_quaternion[4] = {0};
-    InitQuaternion(init_quaternion);
+    if (!InitQuaternion(init_quaternion)) return NULL;
     IMU_QuaternionEKF_Init(init_quaternion, 10, 0.001, 1000000, 1, 0);
     // imu heat init
     PID_Init_Config_s config = {.MaxOut        = 2000,
@@ -106,25 +114,44 @@ attitude_t *INS_Init(void)
                                 .Kd            = 0,
                                 .Improve       = 0x01}; // enable integratiaon limit
     PIDInit(&TempCtrl, &config);
+    HAL_TIM_PWM_Start(&htim10, TIM_CHANNEL_1);
 
     // noise of accel is relatively big and of high freq,thus lpf is used
     INS.AccelLPF = 0.0085;
     DWT_GetDeltaT(&INS_DWT_Count);
+    INS.init = 1;
     return (attitude_t *)&INS; // @todo: 这里偷懒了,不要这样做! 修改INT_t结构体可能会导致异常,待修复.
 }
 
 /* 注意以1kHz的频率运行此任务 */
 void INS_Task(void)
 {
+    if (!INS.init) return;
     static uint32_t count  = 0;
     const float gravity[3] = {0, 0, 9.81f};
 
     dt = DWT_GetDeltaT(&INS_DWT_Count);
+    if (!isfinite(dt) || dt <= 0 || dt > 0.05f) {
+        INS_InvalidateQuaternion();
+        IMUPWMSet(0);
+        return;
+    }
     t += dt;
 
     // ins update
     if ((count % 1) == 0) {
-        BMI088_Read(&BMI088);
+        if (!BMI088_Read(&BMI088)) {
+            INS_InvalidateQuaternion();
+            IMUPWMSet(0);
+            return;
+        }
+        float accel_norm2 = Dot3d(BMI088.Accel, BMI088.Accel);
+        if (!isfinite(accel_norm2) || accel_norm2 < 1e-6f ||
+            !isfinite(BMI088.Gyro[0]) || !isfinite(BMI088.Gyro[1]) || !isfinite(BMI088.Gyro[2])) {
+            INS_InvalidateQuaternion();
+            IMUPWMSet(0);
+            return;
+        }
 
         INS.Accel[X] = BMI088.Accel[X];
         INS.Accel[Y] = BMI088.Accel[Y];
@@ -144,6 +171,7 @@ void INS_Task(void)
         IMU_QuaternionEKF_Update(INS.Gyro[X], INS.Gyro[Y], INS.Gyro[Z], INS.Accel[X], INS.Accel[Y], INS.Accel[Z], dt);
 
         memcpy(INS.q, QEKF_INS.q, sizeof(QEKF_INS.q));
+        INS_PublishQuaternion(INS.q, HAL_GetTick());
 
         // 机体系基向量转换到导航坐标系，本例选取惯性系为导航系
         BodyFrameToEarthFrame(xb, INS.xn, INS.q);
@@ -170,7 +198,8 @@ void INS_Task(void)
     // temperature control
     if ((count % 2) == 0) {
         // 500hz
-        IMU_Temperature_Ctrl();
+        if (isfinite(BMI088.Temperature)) IMU_Temperature_Ctrl();
+        else IMUPWMSet(0);
     }
 
     if ((count++ % 1000) == 0) {

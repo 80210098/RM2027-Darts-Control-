@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory(prefix='dart-vision-') as folder:
     exe=tmp/'vision-test'
     command=[os.environ.get('CC','cc'),'-std=c17','-Wall','-Wextra','-Werror',
         '-fsanitize=address,undefined','-fno-omit-frame-pointer',f'-I{tmp}',
-        f'-I{ROOT/"application"}',f'-I{ROOT/"modules/dart_vision"}',
-        str(ROOT/'modules/dart_vision/dart_vision.c'),str(ROOT/'tests/dart_vision/test.c'),'-lm','-o',str(exe)]
+        f'-I{ROOT/"application"}',f'-I{ROOT/"modules/dart_vision"}',f'-I{ROOT/"modules/imu"}',
+        str(ROOT/'modules/dart_vision/dart_vision.c'),str(ROOT/'modules/imu/ins_quaternion.c'),str(ROOT/'tests/dart_vision/test.c'),'-lm','-o',str(exe)]
     subprocess.run(command,check=True)
     subprocess.run([str(exe)],check=True)

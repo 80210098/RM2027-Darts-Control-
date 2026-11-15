@@ -11,6 +11,6 @@ HX711 拉力读数测试已接入，接线、Ozone 变量及标定步骤见 [HX7
 
 舵机信号线接 PE9，电源按舵机规格单独供电，并与控制板共地。当前 `DART_MOTOR_12_SINE_TEST=1` 时，右侧开关向上也会启动 1、2 号电机的正弦测试。
 
-后续接入云台时，需恢复 INS 任务并将 `GimbalInit()`、`GimbalTask()` 接入运行流程。接入装弹机构时，将 `LoadInit()`、`LoadTask()` 接入对应流程。
+INS 任务现已接入，保留框架姿态解算；USB 上行改为编码器估算的镖架 yaw，不依赖 INS。后续接入云台时，需将 `GimbalInit()`、`GimbalTask()` 接入运行流程。接入装弹机构时，将 `LoadInit()`、`LoadTask()` 接入对应流程。
 
 USB 视觉 yaw 已接入：默认保留手动，侧拨轮回中后拨正端选择视觉，负端回手动，右摇杆横向立即接管。详见 [视觉 yaw 融合与 USB 联调](../.Doc/视觉yaw融合与USB联调.md)。

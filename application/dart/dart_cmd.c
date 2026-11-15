@@ -96,6 +96,7 @@ void DartCmdReturnHome(DartLaunch_Ctrl_Cmd_s *cmd)
     cmd->servo_enable = 0;
     cmd->yaw_target_deg = 0.0f;
     cmd->yaw_rate_dps = 0.0f;
+    cmd->yaw_vision = 0;
     cmd->issued_ms = HAL_GetTick();
 }
 

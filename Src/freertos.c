@@ -27,6 +27,7 @@
 #include "hx711.h"
 #include "dart_speed_board.h"
 #include "dart_vision.h"
+#include "ins_task.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -62,6 +63,12 @@ const osThreadAttr_t defaultTask_attributes = {
 };
 /* Definitions for CMD */
 osThreadId_t CMDHandle;
+osThreadId_t INSTaskHandle;
+const osThreadAttr_t INSTask_attributes = {
+  .name = "INS",
+  .stack_size = 512 * 4,
+  .priority = (osPriority_t) osPriorityNormal,
+};
 const osThreadAttr_t CMD_attributes = {
   .name = "CMD",
   .stack_size = 128 * 4,
@@ -94,6 +101,7 @@ const osThreadAttr_t Daemon_attributes = {
 /* USER CODE END FunctionPrototypes */
 
 void StartDefaultTask(void *argument);
+void StartINSTASK(void *argument);
 void _RobotCMDTask(void *argument);
 void _ShootTask(void *argument);
 void motorControlTask(void *argument);
@@ -130,6 +138,7 @@ void MX_FREERTOS_Init(void) {
   /* Create the thread(s) */
   /* creation of defaultTask */
   defaultTaskHandle = osThreadNew(StartDefaultTask, NULL, &defaultTask_attributes);
+  INSTaskHandle = osThreadNew(StartINSTASK, NULL, &INSTask_attributes);
     /* creation of CMD */
   CMDHandle = osThreadNew(_RobotCMDTask, NULL, &CMD_attributes);  
     motorControlHandle = osThreadNew(motorControlTask, NULL, &motorControl_attributes); 
@@ -180,13 +189,16 @@ void StartDefaultTask(void *argument)
 * @retval None
 */
 /* USER CODE END Header_StartINSTASK */
-__weak void StartINSTASK(void *argument)
+void StartINSTASK(void *argument)
 {
   /* USER CODE BEGIN StartINSTASK */
+  UNUSED(argument);
+  while (INS_Init() == NULL) osDelay(1000);
   /* Infinite loop */
   for(;;)
   {
-    osDelay(1);
+    INS_Task();
+    osDelay(INS_TASK_PERIOD);
   }
   /* USER CODE END StartINSTASK */
 }

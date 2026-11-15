@@ -18,6 +18,7 @@
 #include "stdint.h"
 #include "BMI088driver.h"
 #include "QuaternionEKF.h"
+#include "ins_quaternion.h"
 
 #define X               0
 #define Y               1

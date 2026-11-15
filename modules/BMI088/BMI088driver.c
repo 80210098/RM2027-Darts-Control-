@@ -100,7 +100,7 @@ uint8_t BMI088Init(SPI_HandleTypeDef *bmi088_SPI, uint8_t calibrate)
 
     error |= bmi088_accel_init();
     error |= bmi088_gyro_init();
-    if (calibrate)
+    if (calibrate && error == BMI088_NO_ERROR)
         Calibrate_MPU_Offset(&BMI088);
     else
     {
@@ -326,8 +326,10 @@ uint8_t bmi088_gyro_init(void)
     return BMI088_NO_ERROR;
 }
 
-void BMI088_Read(IMU_Data_t *bmi088)
+uint8_t BMI088_Read(IMU_Data_t *bmi088)
 {
+    BMI088ClearSPIError();
+    uint8_t gyro_valid = 0;
     static uint8_t buf[8] = {0};
     static int16_t bmi088_raw_temp;
 
@@ -343,6 +345,7 @@ void BMI088_Read(IMU_Data_t *bmi088)
     BMI088_gyro_read_muli_reg(BMI088_GYRO_CHIP_ID, buf, 8);
     if (buf[0] == BMI088_GYRO_CHIP_ID_VALUE)
     {
+        gyro_valid = 1;
         if (caliOffset)
         {
             bmi088_raw_temp = (int16_t)((buf[3]) << 8) | buf[2];
@@ -372,6 +375,7 @@ void BMI088_Read(IMU_Data_t *bmi088)
     }
 
     bmi088->Temperature = bmi088_raw_temp * BMI088_TEMP_FACTOR + BMI088_TEMP_OFFSET;
+    return gyro_valid && BMI088SPIHealthy();
 }
 
 #if defined(BMI088_USE_SPI)
