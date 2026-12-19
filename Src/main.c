@@ -113,11 +113,11 @@ int main(void)
   MX_USART3_UART_Init();
   MX_RNG_Init();
   MX_RTC_Init();
-  MX_TIM1_Init(); // 发射舵机 PE9 / TIM1_CH1，须在 RobotInit 前完成初始化
+  MX_TIM1_Init(); // 发射舵机 PE9/CH1、供镖舵机3 PE14/CH4，须在 RobotInit 前初始化
   MX_TIM10_Init();
   MX_USART1_UART_Init();
   MX_USART6_UART_Init();
-  MX_TIM8_Init();
+  MX_TIM8_Init(); // 平台两舵机 PI6/PI7，须在 RobotInit 前初始化；此处尚不启动脉冲
   MX_I2C2_Init();
   MX_I2C3_Init();
   /* PB13/PB14 留给 HX711 普通 GPIO；不可再调用 MX_SPI2_Init()。 */

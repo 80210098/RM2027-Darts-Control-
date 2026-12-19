@@ -74,7 +74,7 @@ with tempfile.TemporaryDirectory(prefix='dart-integration-') as tmp:
         cmd += ['-Wl,-no_fixup_chains']
     cmd += [f'-I{p}' for p in includes]
     config = (ROOT/'application/robot_def.h').read_text()
-    for mode, step in ((0, None), (1, None), (1, '0.25f'), (1, '2.0f')):
+    for mode, step in ((1, None), (0, None), (0, '0.25f'), (0, '2.0f')):
         variant = config
         if step is not None:
             variant, count = re.subn(r'^#define DART_MOTOR_3_STEP_MM [^\n]*',
@@ -82,7 +82,11 @@ with tempfile.TemporaryDirectory(prefix='dart-integration-') as tmp:
             assert count == 1
         (tmp/'robot_def.h').write_text(variant)
         exe = tmp/f'test-mode-{mode}-step-{step or "default"}'
-        subprocess.run(cmd + [f'-DDART_REMOTE_CONTROL_MODE={mode}'] + [str(p) for p in sources]
+        subprocess.run(cmd + [f'-DDART_CONTROL_MODE={mode}']
+                       + [str(p) for p in sources]
                        + ['-lm', '-o', str(exe)], check=True)
         subprocess.run([str(exe)], check=True,
                        env={**os.environ, 'ASAN_OPTIONS': 'detect_leaks=0'})
+        if mode == 1:
+            subprocess.run([str(exe), 'return'], check=True,
+                           env={**os.environ, 'ASAN_OPTIONS': 'detect_leaks=0'})

@@ -8,30 +8,48 @@
 //#define CHASSIS_BOARD //底盘板
 #define GIMBAL_BOARD  //云台板
 
-/* ==================== 飞镖控制模式 0/1 开关 ====================
- * 1：右摇杆纵向控制 1、2 号速度，左摇杆横向每拨一次控制 3 号移动一步。
- *    右拨杆上档使能，中档/下档停机；3 号回中后才能再次步进。
- *    右摇杆横向调 yaw；左摇杆纵向选择舵机 52/33 度。
- * 0：自动单发：1/2 到位 -> 3 微调与 yaw 同时到位 -> 舵机释放。
- *    右三档开关先中/下再上启动一发，中/下立即取消；不会自动循环。
- * 改完重新编译、下载并重启。
+/* ==================== 控制模式：只改下面这一行，重新编译、烧录并重启 ==================== */
+#ifndef DART_CONTROL_MODE
+#define DART_CONTROL_MODE 0 // 0 = 遥控器手动，1 = 遥控器自动，2 = 蓝牙自动
+#endif
+
+#if DART_CONTROL_MODE != 0 && DART_CONTROL_MODE != 1 && DART_CONTROL_MODE != 2
+#error "DART_CONTROL_MODE must be 0 (DBUS manual), 1 (DBUS auto) or 2 (Bluetooth auto)"
+#endif
+
+// 输入源和手动标志由控制模式派生，供串口、指令处理和电机 PID 共用。
+#if defined(DART_CTRL_SRC) || defined(DART_REMOTE_CONTROL_MODE)
+#error "Replace DART_CTRL_SRC and DART_REMOTE_CONTROL_MODE with DART_CONTROL_MODE"
+#endif
+#define DART_REMOTE_CONTROL_MODE (DART_CONTROL_MODE == 0)
+#define DART_CTRL_SRC_DBUS      0
+#define DART_CTRL_SRC_BLUETOOTH 1
+#if DART_CONTROL_MODE == 2
+#define DART_CTRL_SRC DART_CTRL_SRC_BLUETOOTH
+#else
+#define DART_CTRL_SRC DART_CTRL_SRC_DBUS
+#endif
+
+/* 蓝牙串口参数：默认使用 C 板 4-pin UART 口（J30 / 外壳丝印 UART2 / 芯片 USART1）。
+ * JDY-31 出厂常见默认波特率为 9600；若已用 AT+BAUD 改成 115200 等其他值，请同步修改此处。
  */
-#ifndef DART_REMOTE_CONTROL_MODE
-#define DART_REMOTE_CONTROL_MODE 1
+#ifndef DART_BT_UART_HANDLE
+#define DART_BT_UART_HANDLE huart1
 #endif
-#if DART_REMOTE_CONTROL_MODE != 0 && DART_REMOTE_CONTROL_MODE != 1
-#error "DART_REMOTE_CONTROL_MODE must be 0 or 1"
+#ifndef DART_BT_BAUDRATE
+#define DART_BT_BAUDRATE 9600u
 #endif
+#define DART_BT_OFFLINE_TIMEOUT_MS 300u // DaemonTask 1 ms 周期；断联超时即零电流停机
+#define DART_BT_STATUS_PERIOD_MS   100u // C 板回传状态帧周期（ms），供 Mac 验证链路
+
 // 遥控速度 = 摇杆值 × 系数；单位：转子度/秒。摇杆满量程为 ±660。
 #define DART_REMOTE_SPEED_SCALE 7.0f             // 1、2 号满杆 ±3300 度/秒
 #define DART_MOTOR_REMOTE_FULL_SCALE 660
 #define DART_MOTOR_REMOTE_DEADBAND 10
 #define DART_COMMAND_TIMEOUT_MS 20u // 控制指令过期后零电流停机；HAL 毫秒时基
 
-/* USB 视觉 yaw：默认手动。侧拨轮回中后拨正端进入视觉，负端回手动；
- * 右摇杆横向越过死区立即接管，禁能/失联复位为手动。 */
-#define DART_VISION_DIAL_TRIGGER 400
-#define DART_VISION_DIAL_CENTER 100
+/* USB 视觉 yaw：右三档上档响应上位机，中档响应遥控器，下档/失联停机。
+ * 上档不受摇杆/拨轮抢占，切到上档后等待新的有效目标。 */
 #define DART_VISION_LINK_TIMEOUT_MS 500u
 #define DART_VISION_STATUS_PERIOD_MS 20u
 
@@ -109,18 +127,98 @@
 #define DART_SERVO_MAX_ANGLE_DEG 90u
 #define DART_SERVO_PULSE_MIN_US 1000u
 #define DART_SERVO_PULSE_MAX_US 2000u
-// 左拨杆：上档时向上选高位、向下选低位；中档保持目标角度，下档关闭 PWM。
-// 只允许在下面两个角度之间切换；需要调整舵机位置时修改这两个值。
-#define DART_SERVO_HIGH_ANGLE_DEG 51u
-#define DART_SERVO_LOW_ANGLE_DEG 29u
-#define DART_SERVO_INITIAL_ANGLE_DEG DART_SERVO_HIGH_ANGLE_DEG
-#define DART_SERVO_READY_ANGLE_DEG DART_SERVO_HIGH_ANGLE_DEG // 51 度扣住
-#define DART_SERVO_FIRE_ANGLE_DEG DART_SERVO_LOW_ANGLE_DEG   // 29 度释放
+// 左拨杆：上档时向上选释放、向下选扣住；中档保持目标角度，下档关闭 PWM。
+// 只允许在下面两个角度之间切换；按实机方向：55度扣住，30度释放。
+#define DART_SERVO_HIGH_ANGLE_DEG 55u
+#define DART_SERVO_LOW_ANGLE_DEG 30u
+#define DART_SERVO_READY_ANGLE_DEG DART_SERVO_HIGH_ANGLE_DEG // 55度扣住
+#define DART_SERVO_FIRE_ANGLE_DEG DART_SERVO_LOW_ANGLE_DEG   // 30度释放
+#define DART_SERVO_INITIAL_ANGLE_DEG DART_SERVO_FIRE_ANGLE_DEG
 #define DART_SERVO_REMOTE_FULL_SCALE 660
 #define DART_SERVO_REMOTE_DEADBAND 10
 
-// 1 号电机：角度环输出速度，速度环输出 C620 电流指令。
-// 角度环参数为初始值，需要结合实际负载调参。
+/* ==================== 供镖三舵机：常改这里 ====================
+ * 两舵机相向安装：分别填写实际的上、下位置角度，不自动用 180-angle 镜像。
+ * 下方角度/行程/脉宽均为待校准初值；先脱开连杆核对方向，再校准平台端点。
+ * 舵机1：J16 C6=PI6/TIM8_CH2，B6=5V，A6=GND。
+ * 舵机2：J16 C7=PI7/TIM8_CH3，B7=5V，A7=GND。
+ * 舵机3：J16 C4=PE14/TIM1_CH4，B4=5V，A4=GND；下降时扣紧，上升等待结束后释放。
+ * C2/C3 已给光电门；C1 保留原有发射舵机，与供镖舵机3分别控制。
+ * 手动模式：右开关上/中档使能，拨轮正向上升、负向下降、回中保持。
+ * 首次使能且拨轮回中时平台上升，舵机3保持扣紧，等待结束才释放并保持。
+ * 总禁能/失联时三路停止 PWM，不保证保持力矩；重新使能重新计上升等待。
+ */
+#define DART_FEED_SERVO_1_DOWN_ANGLE_DEG 0u  // <<< 舵机1：下降供镖位置
+#define DART_FEED_SERVO_1_UP_ANGLE_DEG 170u   // <<< 舵机1：上升避让目标，离180°留10°余量（试调值）
+#define DART_FEED_SERVO_2_DOWN_ANGLE_DEG 180u  // <<< 舵机2：下降供镖位置
+#define DART_FEED_SERVO_2_UP_ANGLE_DEG 10u    // <<< 舵机2：上升避让目标，离0°留10°余量（试调值）
+// 当前没有平台实际角度反馈，不能按实测角度范围判断到位。
+// 上升目标可分别调到机构可达且能避让的位置；手动/自动共用，不必追求180°/0°。
+// 供镖舵机3：下降立即扣紧，上升后按下方时间等待再释放并保持。
+#define DART_FEED_SERVO_3_LOCK_ANGLE_DEG 90u    // <<< 平台开始下降时扣紧（待校准）
+#define DART_FEED_SERVO_3_RELEASE_ANGLE_DEG 30u  // <<< 平台上升等待结束后释放（待校准）
+#define DART_FEED_DOWN_WAIT_MS 800u          // <<< 自动下降后等待（无到位传感器）
+#define DART_FEED_UP_WAIT_MS 800u            // <<< 手动/自动上升等待；结束后舵机3释放，不检测实际到顶
+#define DART_FEED_DIAL_DEADBAND 100          // 拨轮死区，原始值约 +/-660
+
+// 独立脉宽标定；角度范围应按实际舵机规格修改，不复用发射舵机的90度行程。
+#define DART_FEED_SERVO_1_MAX_ANGLE_DEG 180u
+#define DART_FEED_SERVO_1_PULSE_MIN_US 1000u
+#define DART_FEED_SERVO_1_PULSE_MAX_US 2000u
+#define DART_FEED_SERVO_2_MAX_ANGLE_DEG 180u
+#define DART_FEED_SERVO_2_PULSE_MIN_US 1000u
+#define DART_FEED_SERVO_2_PULSE_MAX_US 2000u
+#define DART_FEED_SERVO_3_MAX_ANGLE_DEG 180u
+#define DART_FEED_SERVO_3_PULSE_MIN_US 1000u
+#define DART_FEED_SERVO_3_PULSE_MAX_US 2000u
+#define DART_FEED_SERVO_1_TIM_HANDLE htim8
+#define DART_FEED_SERVO_1_TIM_CHANNEL TIM_CHANNEL_2
+#define DART_FEED_SERVO_2_TIM_HANDLE htim8
+#define DART_FEED_SERVO_2_TIM_CHANNEL TIM_CHANNEL_3
+#define DART_FEED_SERVO_3_TIM_HANDLE htim1
+#define DART_FEED_SERVO_3_TIM_CHANNEL TIM_CHANNEL_4
+
+// 1、2 号电机速度环。编译时按控制模式选择，两个电机可以分别调参。
+// MAX_OUT 同时限制速度环输出和最终 C620 电流指令。
+#if DART_REMOTE_CONTROL_MODE
+// 模式 0（遥控器手动）：摇杆给定速度，回中后仍运行速度环。
+#define DART_MOTOR_1_SPEED_KP 4.0f
+#define DART_MOTOR_1_SPEED_KI 1.0f
+#define DART_MOTOR_1_SPEED_KD 0.0f
+#define DART_MOTOR_1_SPEED_INTEGRAL_LIMIT 3000.0f
+#define DART_MOTOR_1_SPEED_MAX_OUT 14000.0f
+
+#define DART_MOTOR_2_SPEED_KP 4.0f
+#define DART_MOTOR_2_SPEED_KI 1.0f
+#define DART_MOTOR_2_SPEED_KD 0.0f
+#define DART_MOTOR_2_SPEED_INTEGRAL_LIMIT 3000.0f
+#define DART_MOTOR_2_SPEED_MAX_OUT 14000.0f
+#else
+// 模式 1、2（遥控器自动、蓝牙自动）：角度环修正和轨迹速度前馈共同给定速度。
+#define DART_MOTOR_1_SPEED_KP 8.0f
+#define DART_MOTOR_1_SPEED_KI 2.0f
+#define DART_MOTOR_1_SPEED_KD 0.0f
+#define DART_MOTOR_1_SPEED_INTEGRAL_LIMIT 6000.0f
+#define DART_MOTOR_1_SPEED_MAX_OUT 14000.0f
+
+#define DART_MOTOR_2_SPEED_KP 8.0f
+#define DART_MOTOR_2_SPEED_KI 2.0f
+#define DART_MOTOR_2_SPEED_KD 0.0f
+#define DART_MOTOR_2_SPEED_INTEGRAL_LIMIT 6000.0f
+#define DART_MOTOR_2_SPEED_MAX_OUT 14000.0f
+#endif
+
+// 仅用于自动回程，初值沿用自动速度环。最终电流还受各台 SPEED_MAX_OUT 限制。
+#define DART_MOTOR_1_RETURN_SPEED_KP 8.0f
+#define DART_MOTOR_1_RETURN_SPEED_KI 2.0f
+#define DART_MOTOR_1_RETURN_SPEED_KD 0.0f
+#define DART_MOTOR_1_RETURN_SPEED_INTEGRAL_LIMIT 6000.0f
+#define DART_MOTOR_2_RETURN_SPEED_KP 8.0f
+#define DART_MOTOR_2_RETURN_SPEED_KI 2.0f
+#define DART_MOTOR_2_RETURN_SPEED_KD 0.0f
+#define DART_MOTOR_2_RETURN_SPEED_INTEGRAL_LIMIT 6000.0f
+
+// 1、2 号电机角度环，输出为转子速度。
 #define DART_MOTOR_1_ANGLE_KP 6.0f
 #define DART_MOTOR_1_ANGLE_KI 0.0f
 #define DART_MOTOR_1_ANGLE_KD 0.0f
@@ -128,25 +226,12 @@
 #define DART_MOTOR_1_ANGLE_DEADBAND_DEG 1.0f
 #define DART_MOTOR_1_ANGLE_MAX_SPEED_DPS 4000.0f
 
-#define DART_MOTOR_1_SPEED_KP 4.0f
-#define DART_MOTOR_1_SPEED_KI 1.0f
-#define DART_MOTOR_1_SPEED_KD 0.0f
-#define DART_MOTOR_1_SPEED_INTEGRAL_LIMIT 3000.0f
-#define DART_MOTOR_1_SPEED_MAX_OUT 14000.0f
-
-// 2 号电机：角度环 / 速度环，独立调参。
 #define DART_MOTOR_2_ANGLE_KP 6.0f
 #define DART_MOTOR_2_ANGLE_KI 0.0f
 #define DART_MOTOR_2_ANGLE_KD 0.0f
 #define DART_MOTOR_2_ANGLE_INTEGRAL_LIMIT 0.0f
 #define DART_MOTOR_2_ANGLE_DEADBAND_DEG 1.0f
 #define DART_MOTOR_2_ANGLE_MAX_SPEED_DPS 4000.0f
-
-#define DART_MOTOR_2_SPEED_KP 4.0f
-#define DART_MOTOR_2_SPEED_KI 1.0f
-#define DART_MOTOR_2_SPEED_KD 0.0f
-#define DART_MOTOR_2_SPEED_INTEGRAL_LIMIT 3000.0f
-#define DART_MOTOR_2_SPEED_MAX_OUT 14000.0f
 
 // 3 号电机：角度环 / 速度环，独立调参。
 #define DART_MOTOR_3_ANGLE_KP 6.0f
@@ -204,12 +289,28 @@
 #define DART_MOTOR_4_SPEED_INTEGRAL_LIMIT 1000.0f
 #define DART_MOTOR_4_SPEED_MAX_OUT 10000.0f // C620 指令单位；待负载调参
 
-/* ==================== 自动单发参数 ====================
- * 1/2、3 号目标使用上面的 DART_MOTOR_*_TARGET_ANGLE_DEG，单位转子度。
- * 自动运行前检查实际机构行程；Ozone 的 dart_auto_config 可在线改目标，
- * 每发开始时快照，修改只在下一发采用。拉力和光电门仅供观察。
+/* ==================== 自动循环参数 ====================
+ * travel 为原始 measure.total_angle 相对本次启动位置的增量（转子度）。
+ * 自动内部按各台 REVERSE 宏换算为逻辑目标；不修改手动模式方向。
+ * 默认先人工把机构放在最上方再启动，不执行寻找顶端动作。
+ * Ozone 的 dart_auto_config 每轮快照；同一次启动始终使用最初的回程位置。
  */
-#define DART_AUTO_YAW_TARGET_DEG 0.0f // <<< 目标镖架角，单位 deg
+#define DART_AUTO_MOTOR_1_TRAVEL_DEG 52125.0f
+#define DART_AUTO_MOTOR_2_TRAVEL_DEG (-52125.0f)
+// 下行和回程各规划5s，含100ms到位确认。
+#define DART_AUTO_MOVE_MS 5000u
+#define DART_AUTO_RETURN_MS 5000u
+#define DART_AUTO_RAMP_MS 600u // 加速和减速各600ms，中段匀速
+#define DART_AUTO_MOTOR_12_MAX_SPEED_DPS 15000.0f // 自动下行总速度上限，不改手动速度
+#define DART_AUTO_MOTOR_12_RETURN_MAX_SPEED_DPS 15000.0f // 回程独立上限，匀速约12122转子°/s
+#define DART_AUTO_FF_FADE_LEAD_DEG 50.0f // 超前达到此转子角度时完全撤去速度前馈
+#define DART_AUTO_CORRECTION_MAX_SPEED_DPS 3000.0f // 位置环修正/反向刹车速度上限
+#define DART_AUTO_BRAKE_DECEL_DPS2 22000.0f // 末段制动减速度模型，较保守以提前减速着陆
+#define DART_AUTO_MAX_TRAVEL_DEG 52125.0f // 原始编码器允许的最大单程，不允许在线扩大
+#define DART_AUTO_POSITION_OVERRUN_DEG 60.0f // 越过端点的故障阈值，不是机械安全余量
+// 跟踪误差和双机进度差仅供观察，不据此判断碰撞或停机，避免弹簧负载误触发。
+#define DART_AUTO_MOTION_GRACE_MS 1000u // 未按时到位只允许短暂收敛，不提高速度追赶
+#define DART_AUTO_COCK_MS 500u // 扳机扣回后的开环等待，留足舵机到位扣紧余量
 #define DART_AUTO_PREPARE_MS 250u
 #define DART_AUTO_RELEASE_MS 300u
 #define DART_AUTO_SETTLE_MS 100u
@@ -296,10 +397,14 @@ typedef struct {
     int16_t motor_3_step_input; // 左摇杆横向原始值；执行层做回中再触发的单步判定
     uint8_t servo_enable;
     uint16_t servo_angle_deg;
+    uint8_t feed_enable;
+    uint8_t feed_raised; // 手动平台目标：1上升；执行层等待上升时间后才释放供镖舵机3
+    uint16_t feed_angle_deg[3]; // [0/1]平台角度，[2]供镖扣紧/释放舵机；与3号电机无关
     float yaw_target_deg; // 镖架角度，不是电机转子角度
     float yaw_rate_dps;   // 遥控模式的镖架角速度
-    uint8_t yaw_vision;   // 0 手动 yaw；1 USB 视觉 yaw，仅在遥控运动模式有效
-    uint32_t auto_cycle_id; // 每次有效启动沿递增；0 不启动
+    uint8_t yaw_vision;   // 0 右中档手动 yaw；1 右上档 USB 视觉 yaw，仅在遥控运动模式有效
+    uint32_t auto_cycle_id; // 每次有效启动沿递增；一次启动内可循环，0 不启动
+    uint32_t auto_release_id; // 左拨杆上档时，每次新的手动释放操作递增
     uint32_t issued_ms;
 } DartLaunch_Ctrl_Cmd_s;
 

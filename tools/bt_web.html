@@ -1,0 +1,1271 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>蓝牙串口调试台 · RoboMaster</title>
+    <style>
+      :root {
+        --ink: #17292d;
+        --muted: #576b71;
+        --line: #dce4e6;
+        --teal: #006e61;
+        --mint: #e1f5ef;
+        --red: #c72131;
+        --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: #f0f4f5;
+        font:
+          14px/1.5 system-ui,
+          'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        border: 1px solid #cdd8db;
+        border-radius: 9px;
+        padding: 0 15px;
+        min-height: 42px;
+        background: white;
+        cursor: pointer;
+        font-weight: 600;
+        transition: background 0.12s;
+      }
+      button:hover:enabled {
+        background: #eef5f5;
+      }
+      button:active:enabled {
+        transform: translateY(1px);
+      }
+      :focus-visible {
+        outline: 3px solid #2589e6;
+        outline-offset: 3px;
+      }
+      button:disabled,
+      select:disabled {
+        color: #728085;
+        background: #f2f5f6;
+        border-color: #e0e6e8;
+        cursor: not-allowed;
+      }
+      .wrap {
+        width: min(1190px, 94%);
+        margin: auto;
+      }
+      header {
+        background: white;
+        border-bottom: 1px solid var(--line);
+        position: sticky;
+        top: 0;
+        z-index: 2;
+      }
+      .row,
+      .brand,
+      .bar,
+      .bar > div,
+      .tags {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .row {
+        justify-content: space-between;
+      }
+      .top {
+        padding: 17px 0;
+      }
+      .logo {
+        width: 45px;
+        height: 45px;
+        border-radius: 12px;
+        background: #103e3d;
+        color: #75efd2;
+        padding: 8px;
+      }
+      h1,
+      h2,
+      p,
+      ol,
+      dl,
+      dd {
+        margin: 0;
+      }
+      h1 {
+        font-size: 20px;
+        letter-spacing: 0.02em;
+      }
+      h2 {
+        font-size: 16px;
+      }
+      small,
+      .sub,
+      dt,
+      footer {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .mono,
+      kbd,
+      dd,
+      .tag,
+      .count {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      .sub {
+        letter-spacing: 0.045em;
+      }
+      .pill,
+      .tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        background: #eef2f4;
+        color: #4f636b;
+        border-radius: 6px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .pill:before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        background: currentColor;
+        border-radius: 50%;
+      }
+      .good {
+        color: var(--teal);
+        background: var(--mint);
+      }
+      .bad {
+        color: #b0192a;
+        background: #ffeaeb;
+      }
+      .warn {
+        background: #fff2d9;
+        color: #8a4d00;
+      }
+      #stop {
+        background: var(--red);
+        color: white;
+        border: 1px solid #af1421;
+        min-height: 56px;
+        font-size: 17px;
+        font-weight: 750;
+        padding: 0 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 11px;
+        box-shadow: 0 2px 4px #98111e22;
+      }
+      #stop:hover {
+        background: #aa1424;
+      }
+      #stop svg {
+        width: 24px;
+      }
+      kbd {
+        border: 1px solid #0002;
+        box-shadow: 0 1px #0002;
+        background: #ffffffab;
+        color: inherit;
+        min-width: 26px;
+        padding: 2px 6px;
+        border-radius: 5px;
+        font-size: 13px;
+        text-align: center;
+      }
+      #stop kbd,
+      .primary:enabled kbd,
+      #fire:enabled kbd {
+        background: #ffffff1f;
+        border-color: #ffffff61;
+        box-shadow: none;
+      }
+      main {
+        padding: 20px 0;
+      }
+      .panel {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 15px;
+        padding: 22px;
+        min-width: 0;
+        box-shadow: 0 2px 3px #20353c04;
+      }
+      .bar {
+        padding: 15px 22px;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      .bar > div:first-child {
+        flex: 1;
+        min-width: 0;
+      }
+      .bar label {
+        white-space: nowrap;
+        font-weight: 600;
+      }
+      select {
+        flex: 1;
+        min-width: 0;
+        max-width: 430px;
+        font: 13px var(--mono);
+        font-weight: 500;
+      }
+      select:disabled {
+        opacity: 1;
+        color: var(--muted);
+      }
+      .primary:enabled {
+        background: var(--teal);
+        border-color: var(--teal);
+        color: white;
+      }
+      .primary:enabled:hover {
+        background: #00584e;
+      }
+      #connection {
+        min-width: 100px;
+      }
+      #refresh {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      #refresh svg {
+        width: 17px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(335px, 1fr);
+        gap: 16px;
+        margin-top: 16px;
+      }
+      .phase {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .hero {
+        padding: 19px 0 21px;
+      }
+      .hero h3 {
+        font-size: clamp(26px, 3vw, 36px);
+        margin: 0;
+        letter-spacing: 0.01em;
+        line-height: 1.3;
+      }
+      .hero p {
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      .hero.alert h3 {
+        color: var(--red);
+      }
+      .hero.ready h3 {
+        color: var(--teal);
+      }
+      .count {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .count b {
+        color: var(--ink);
+        font-size: 16px;
+      }
+      .steps {
+        display: flex;
+        list-style: none;
+        padding: 0 0 18px;
+      }
+      .steps li {
+        position: relative;
+        flex: 1;
+        text-align: center;
+        color: #62767c;
+        font-size: 13px;
+      }
+      .steps li:before {
+        position: absolute;
+        content: '';
+        height: 3px;
+        top: 14px;
+        left: -50%;
+        width: 100%;
+        background: #e1e8ea;
+      }
+      .steps li:first-child:before {
+        display: none;
+      }
+      .steps b {
+        display: grid;
+        place-items: center;
+        margin: 0 auto 7px;
+        border-radius: 50%;
+        width: 31px;
+        height: 31px;
+        background: #edf1f3;
+        position: relative;
+        z-index: 1;
+        font: 600 13px var(--mono);
+        box-shadow: 0 0 0 4px white;
+      }
+      .steps .done,
+      .steps .current {
+        color: var(--teal);
+        font-weight: 650;
+      }
+      .steps .done b,
+      .steps .current b,
+      .steps .done:before,
+      .steps .current:before {
+        background: #138578;
+        color: white;
+      }
+      .steps .current b {
+        box-shadow: 0 0 0 5px var(--mint);
+      }
+      .steps .current b {
+        background: #005b52;
+      }
+      .steps .end b {
+        border-radius: 8px;
+      }
+      .strip {
+        border-top: 1px solid var(--line);
+        padding-top: 14px;
+        display: flex;
+        gap: 10px 22px;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .strip strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .actions {
+        display: grid;
+        gap: 10px;
+        margin: 16px 0 12px;
+      }
+      .actions button {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        min-height: 49px;
+        font-size: 15px;
+      }
+      #fire:enabled {
+        background: #a75008;
+        border-color: #a75008;
+        color: white;
+      }
+      #fire:enabled:hover {
+        background: #884003;
+      }
+      .actions .confirm:enabled {
+        box-shadow: 0 0 0 3px #eba73866;
+      }
+      #hint {
+        font-size: 13px;
+        color: var(--muted);
+        min-height: 39px;
+      }
+      #hint.important {
+        color: #914b00;
+        font-weight: 650;
+      }
+      #notice:not(:empty) {
+        padding: 10px 14px;
+        margin-top: 12px;
+        border-radius: 9px;
+        overflow-wrap: anywhere;
+        font-weight: 600;
+      }
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px 10px;
+      }
+      .metrics div {
+        min-width: 0;
+      }
+      dt {
+        margin-bottom: 3px;
+      }
+      dd {
+        font-weight: 650;
+        font-size: 17px;
+        overflow-wrap: anywhere;
+      }
+      dd.yes {
+        color: var(--teal);
+      }
+      dd.no {
+        color: #b11d32;
+      }
+      .group {
+        font-size: 12px;
+        font-weight: 650;
+        color: var(--teal);
+        letter-spacing: 0.06em;
+        margin: 15px 0 10px;
+      }
+      .group.host {
+        border-top: 1px solid var(--line);
+        padding-top: 13px;
+      }
+      .mini {
+        min-height: 30px;
+        font-size: 12px;
+        padding: 0 9px;
+      }
+      .logs {
+        height: 219px;
+        overflow: auto;
+        margin-top: 13px;
+        scrollbar-gutter: stable;
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      .logs > div {
+        display: grid;
+        grid-template-columns: 90px auto;
+        gap: 9px;
+        padding: 7px 0;
+        border-bottom: 1px solid #edf1f2;
+      }
+      .logs time {
+        font: 11.5px/1.8 var(--mono);
+        color: var(--muted);
+      }
+      .logs .error {
+        color: #b0192a;
+      }
+      .logs .ok {
+        color: var(--teal);
+      }
+      .logs .warning {
+        color: #955300;
+      }
+      .empty {
+        display: grid;
+        place-items: center;
+        height: 100%;
+        color: var(--muted);
+      }
+      footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 16px 3px 0;
+        flex-wrap: wrap;
+      }
+      @media (max-width: 890px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .tags .pill {
+          display: none;
+        }
+        .bar > div:first-child {
+          flex-basis: 100%;
+        }
+        .bar > div:last-child {
+          justify-content: space-between;
+          width: 100%;
+        }
+        select {
+          max-width: none;
+        }
+        .phase {
+          min-height: 290px;
+        }
+        .actions {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        .actions button {
+          gap: 7px;
+        }
+        #hint {
+          min-height: 20px;
+        }
+      }
+      @media (max-width: 640px) {
+        .wrap {
+          width: 94%;
+        }
+        .top {
+          padding: 10px 0;
+          gap: 7px;
+        }
+        .logo,
+        .brand .sub,
+        #stop kbd,
+        .bar label,
+        .wide {
+          display: none;
+        }
+        h1 {
+          font-size: 16px;
+        }
+        #stop {
+          font-size: 14px;
+          padding: 0 11px;
+          min-height: 48px;
+          gap: 6px;
+        }
+        #stop svg {
+          width: 19px;
+        }
+        main {
+          padding: 12px 0;
+        }
+        .panel {
+          padding: 15px;
+        }
+        .grid {
+          gap: 12px;
+          margin-top: 12px;
+        }
+        .steps li {
+          font-size: 11px;
+        }
+        .steps b {
+          width: 27px;
+          height: 27px;
+        }
+        .steps li:before {
+          top: 12px;
+        }
+        .actions {
+          grid-template-columns: 1fr;
+        }
+        .metrics {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .bar > div {
+          gap: 7px;
+        }
+        .strip {
+          gap: 5px 10px;
+        }
+        .count {
+          font-size: 11px;
+        }
+        .tag {
+          font-size: 11px;
+        }
+        .logs > div {
+          grid-template-columns: 80px auto;
+        }
+        .logs time {
+          font-size: 11px;
+        }
+        .row {
+          flex-wrap: wrap;
+        }
+        .top {
+          flex-wrap: nowrap;
+        }
+        .bar button,
+        select {
+          padding: 0 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap row top">
+        <div class="brand">
+          <svg
+            class="logo"
+            viewBox="0 0 32 32"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.7"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M2 17h6l5-12 6 22 5-14 3 4h3" />
+          </svg>
+          <div>
+            <h1>蓝牙串口调试台</h1>
+            <div class="sub mono">ROBOMASTER &nbsp;/&nbsp; STM32F407 · C 型</div>
+          </div>
+        </div>
+        <div class="tags">
+          <span class="pill" id="sync">等待服务</span
+          ><button id="stop" aria-keyshortcuts="Space">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M8 2h8l6 6v8l-6 6H8l-6-6V8Z" />
+              <path fill="currentColor" d="M9 9h6v6H9z" /></svg
+            >紧急停机 E-STOP <kbd>空格</kbd>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="panel bar" aria-label="串口连接">
+        <div>
+          <label for="port">串口</label
+          ><select id="port" aria-label="串口"></select
+          ><button id="refresh">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M20 5v6h-6M4 19v-6h6M4 9a8.5 8.5 0 0 1 16 2M20 15a8.5 8.5 0 0 1-16-2" /></svg
+            >刷新
+          </button>
+        </div>
+        <div>
+          <span id="simulation" class="tag warn" hidden>仅模拟</span><span id="link" class="pill">未连接</span
+          ><button id="connection" class="primary" disabled>连接串口</button>
+        </div>
+      </section>
+      <div id="notice" role="alert"></div>
+      <div class="grid">
+        <section class="panel phase">
+          <div class="row">
+            <h2>自动流程</h2>
+            <span class="tag" id="code">OFFLINE</span>
+          </div>
+          <div class="hero" id="hero">
+            <h3 id="stage" aria-live="polite">等待连接</h3>
+            <p id="detail">请选择本机串口，确认设备后再连接。</p>
+          </div>
+          <ol class="steps" aria-label="五步准备与等待发射">
+            <li><b>1</b>平台下降</li>
+            <li><b>2</b>平台上升</li>
+            <li><b>3</b>拉弦</li>
+            <li><b>4</b>扣紧</li>
+            <li><b>5</b>回程</li>
+            <li class="end"><b>◎</b>等待发射</li>
+          </ol>
+          <div class="strip">
+            <span>故障码　<strong id="fault">—</strong></span
+            ><span class="count">板端周期 <b id="cycles">—</b>　 本次完成 <b id="shots">—</b></span>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="row">
+            <h2>操作控制</h2>
+            <small>空格立即请求急停</small>
+          </div>
+          <div class="actions">
+            <button id="load" data-key="1" class="primary" aria-keyshortcuts="1" disabled>
+              <span>自动准备 / 上弹</span><kbd>1</kbd>
+            </button>
+            <button id="fire" data-key="2" aria-keyshortcuts="2" disabled>
+              <span>触发 / 发射</span><kbd>2</kbd>
+            </button>
+            <button id="reset" data-key="0" aria-keyshortcuts="0" disabled>
+              <span>取消 / 复位</span><kbd>0</kbd>
+            </button>
+          </div>
+          <p id="hint" role="status">未连接。急停始终可按，送达需核对板端回报。</p>
+        </section>
+        <section class="panel">
+          <div class="row">
+            <h2>实时遥测</h2>
+            <span class="tag" id="age">暂无状态帧</span>
+          </div>
+          <p class="group">C 板 <span class="mono">/ STATUS</span></p>
+          <dl class="metrics">
+            <div>
+              <dt>在线 · online</dt>
+              <dd id="online">—</dd>
+            </div>
+            <div>
+              <dt>就绪 · armed</dt>
+              <dd id="armed">—</dd>
+            </div>
+            <div>
+              <dt>急停 · estop</dt>
+              <dd id="estop">—</dd>
+            </div>
+            <div>
+              <dt>运行时间 (s)</dt>
+              <dd id="uptime_s">—</dd>
+            </div>
+            <div>
+              <dt>有效帧 · rx_ok</dt>
+              <dd id="rx_ok">—</dd>
+            </div>
+            <div>
+              <dt>坏帧 · rx_bad</dt>
+              <dd id="rx_bad">—</dd>
+            </div>
+            <div>
+              <dt>固件模式</dt>
+              <dd id="mode">—</dd>
+            </div>
+            <div>
+              <dt>阶段编号</dt>
+              <dd id="num">—</dd>
+            </div>
+          </dl>
+          <div class="group host row">
+            <span>本机 <span class="mono" id="rate">/ LINK</span></span
+            ><span id="hostState"></span>
+          </div>
+          <dl class="metrics">
+            <div>
+              <dt>发送 · tx</dt>
+              <dd id="tx">—</dd>
+            </div>
+            <div>
+              <dt>接收 · rx_status</dt>
+              <dd id="rx_status">—</dd>
+            </div>
+            <div>
+              <dt>杂字节 · garbage</dt>
+              <dd id="garbage">—</dd>
+            </div>
+            <div>
+              <dt>短写 · tx_short</dt>
+              <dd id="tx_short">—</dd>
+            </div>
+          </dl>
+        </section>
+        <section class="panel">
+          <div class="row">
+            <h2>事件日志 <small id="lines"></small></h2>
+            <button class="mini" id="follow" aria-pressed="true">暂停跟随</button>
+          </div>
+          <div id="logs" class="logs" tabindex="0" aria-label="服务端事件"><p class="empty">暂无事件</p></div>
+        </section>
+      </div>
+      <footer>
+        <span>仅限本机单页使用。网页急停不能代替硬件断电，操作前请清空危险区域。</span
+        ><span class="mono" id="address"></span>
+      </footer>
+    </main>
+    <script>
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      const text = (id, v) => {
+        const el = $(id),
+          value = String(v ?? '—');
+        if (el.textContent !== value) el.textContent = value;
+      };
+      const buttons = Object.fromEntries(
+        [...document.querySelectorAll('[data-key]')].map((el) => [el.dataset.key, el]),
+      );
+      const labels = { 1: '自动准备 / 上弹', 2: '触发 / 发射', 0: '取消 / 复位' };
+      const stages = [
+        '待机',
+        '平台下降',
+        '平台上升',
+        '下行拉弦',
+        '扳机扣紧',
+        '电机回程',
+        '上弹完毕，等待发射',
+        '正在释放',
+        '故障停机',
+      ];
+      const codes = [
+        'IDLE',
+        'PREPARE',
+        'FEED_UP',
+        'LOAD',
+        'COCK',
+        'RETURN_HOME',
+        'WAIT_RELEASE',
+        'RELEASE',
+        'FAULT',
+      ];
+      const local =
+        location.protocol === 'http:' && location.hostname === '127.0.0.1' && window.top === window;
+      const clock = () => performance.now();
+      let state = null,
+        received = -Infinity,
+        problem = '',
+        note = '',
+        tone = '',
+        lastLog = '',
+        follow = true;
+      let polling = false,
+        scanning = false,
+        linking = '',
+        pending = '',
+        generation = 0,
+        commandId = 0,
+        stopped = false,
+        leaving = false;
+      let confirmKey = '',
+        confirmAt = 0,
+        fired = false,
+        started = false;
+      text('address', location.host + ' · 200 ms');
+      async function api(path, body, timeout = 1200) {
+        if (!local) throw Error('请从本机 127.0.0.1 独立打开本页');
+        const controller = new AbortController(),
+          timer = setTimeout(() => controller.abort(), timeout);
+        try {
+          const opts = {
+            cache: 'no-store',
+            mode: 'same-origin',
+            redirect: 'error',
+            signal: controller.signal,
+          };
+          if (body)
+            Object.assign(opts, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+              keepalive: true,
+            });
+          const res = await fetch('/api/' + path, opts),
+            data = await res.json();
+          if (!res.ok || data.ok === false) throw Error(data.error || 'HTTP ' + res.status);
+          return data;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      function message(msg = '', type = 'warn') {
+        note = msg;
+        tone = type;
+        render();
+      }
+      function flags() {
+        const s = state,
+          b = s?.board,
+          h = s?.host;
+        const fresh = !!s && !problem && !leaving && !document.hidden && clock() - received < 650;
+        const connected = fresh && s.connected === true;
+        const live =
+          connected &&
+          !!b &&
+          Number.isFinite(b.age_s) &&
+          b.age_s >= 0 &&
+          b.age_s + (clock() - received) / 1000 < 1.5;
+        const stop = stopped || !!h?.estop || !!(connected && b?.estop);
+        const safe =
+          live &&
+          !stop &&
+          !s.error &&
+          !pending &&
+          !linking &&
+          b.online === true &&
+          b.armed === true &&
+          b.manual_mode === false &&
+          b.estop === false &&
+          h?.estop === false &&
+          h.firing === false &&
+          b.auto_fault === 0;
+        return {
+          fresh,
+          connected,
+          live,
+          stop,
+          1: safe && !started && !fired && s.can_load === true && b.auto_state === 0 && h.switch_right === 2,
+          2: safe && !fired && s.can_fire === true && b.auto_state === 6 && h.switch_right === 1,
+          0: connected && !linking && pending !== '0' && pending !== 'estop',
+        };
+      }
+      function logView(rows) {
+        const signature = JSON.stringify(rows);
+        if (signature === lastLog) return;
+        lastLog = signature;
+        text('lines', rows.length + ' / 80');
+        if (!rows.length) return;
+        const box = $('logs'),
+          old = box.scrollTop,
+          frag = document.createDocumentFragment();
+        for (const row of rows) {
+          const line = document.createElement('div'),
+            time = document.createElement('time'),
+            msg = document.createElement('span');
+          line.className = { warn: 'warning', ok: 'ok', error: 'error' }[row.level] || '';
+          time.textContent = row.t;
+          msg.textContent = row.msg;
+          line.append(time, msg);
+          frag.append(line);
+        }
+        box.replaceChildren(frag);
+        box.scrollTop = follow ? box.scrollHeight : old;
+      }
+      function badge(id, value, type = '') {
+        text(id, value);
+        $(id).className = 'pill ' + type;
+      }
+      function render() {
+        const f = flags(),
+          s = state,
+          b = f.live ? s.board : null,
+          n = b?.auto_state,
+          conn = !!s?.connected;
+        if (confirmKey && (!f[confirmKey] || clock() - confirmAt > 4000)) confirmKey = '';
+        $('simulation').hidden = !$('port').value.includes('JDY-31-MOCK-SPP');
+        badge('sync', f.fresh ? '服务正常' : '状态未同步', f.fresh ? 'good' : 'warn');
+        badge('link', !f.fresh ? '连接未知' : conn ? '串口已连接' : '未连接', f.connected ? 'good' : '');
+        $('port').disabled = conn || !!linking || scanning;
+        $('refresh').disabled = !!linking || scanning || conn;
+        $('connection').disabled = !!linking || (!conn && (!f.fresh || !$('port').value || scanning));
+        text('connection', linking || (conn ? '断开连接' : '连接串口'));
+        $('connection').className = conn ? '' : 'primary';
+        const warning = problem || (!f.fresh ? '状态未同步，操作已锁定。' : '') || s?.error;
+        text('notice', [warning, note].filter(Boolean).join('　'));
+        $('notice').className = warning ? 'bad' : tone;
+        let title = stages[n] || '未知阶段',
+          code = codes[n] || 'UNKNOWN',
+          detail = b?.auto_state_name || '请检查板端状态。';
+        if (!f.fresh) {
+          title = '等待同步';
+          code = 'UNKNOWN';
+          detail = '无法确认当前状态，请检查本地服务。';
+        } else if (!conn) {
+          title = '等待连接';
+          code = 'OFFLINE';
+          detail = '请选择本机串口，确认设备后再连接。';
+        } else if (!b) {
+          title = s.board ? '遥测已过期' : '等待 C 板回报';
+          code = s.board ? 'STALE' : 'SYNC';
+          detail = '串口已打开，尚无有效实时状态。';
+        } else if (b.manual_mode) {
+          title = '固件模式不匹配';
+          code = 'MANUAL';
+          detail = 'C 板运行手动模式固件，已锁定自动操作。';
+        } else if (!b.online || !b.armed) {
+          title = !b.online ? 'C 板离线' : 'C 板未就绪';
+          detail = '自动操作已锁定。板端阶段：' + (stages[n] || n);
+        } else if (n === 0)
+          detail = f['1'] ? 'C 板已就绪，请确认现场安全后再操作。' : '等待主机与 C 板状态同步。';
+        else if (n === 6)
+          detail = f['2']
+            ? '准备流程已完成。确认安全后，需人工触发。'
+            : '发射已锁定，等待状态更新或人工复位。';
+        if (f.stop) {
+          title = b?.estop ? 'C 板已回报急停' : '急停锁定 · 板端未确认';
+          code = 'E-STOP';
+          detail =
+            '请核查输出与现场安全。解除急停需按 0 并再次确认。' + (b?.manual_mode ? ' 固件模式不匹配。' : '');
+        }
+        text('stage', title);
+        text('code', code);
+        text('detail', detail);
+        const alert = f.stop || b?.manual_mode || n === 8 || !!b?.auto_fault;
+        $('hero').className = 'hero ' + (alert ? 'alert' : f['2'] ? 'ready' : '');
+        $('code').className = 'tag ' + (alert ? 'bad' : f['2'] ? 'good' : '');
+        document.querySelectorAll('.steps li').forEach((el, i) => {
+          const progress = !alert && b?.online && n >= 1 && n <= 7 ? n : 0;
+          el.classList.toggle('done', progress > i + 1);
+          el.classList.toggle('current', progress === i + 1);
+          if (progress === i + 1) el.setAttribute('aria-current', 'step');
+          else el.removeAttribute('aria-current');
+        });
+        text('fault', b ? `${b.auto_fault} · ${b.auto_fault_name}` : null);
+        text('cycles', b?.completed_cycles);
+        text('shots', f.connected ? s.host.shots : null);
+        for (const [key, btn] of Object.entries(buttons)) {
+          btn.disabled = !f[key];
+          const active = confirmKey === key;
+          btn.classList.toggle('confirm', active);
+          const label = active ? '再次确认' + { 1: '上弹', 2: '发射', 0: '解除急停' }[key] : labels[key];
+          if (btn.firstElementChild.textContent !== label) btn.firstElementChild.textContent = label;
+        }
+        let hint = '自动操作已锁定。急停始终可按，送达需核对板端回报。';
+        if (f['1'] || f['2']) hint = '上弹、发射均需二次确认。按 0 取消流程，空格立即急停。';
+        else if (f.stop) hint = '0 会解除急停。确认现场安全后才能复位。';
+        else if (f.live && n >= 1 && n <= 5) hint = '准备中，禁止提前发射。按 0 取消，空格立即急停。';
+        if (pending)
+          hint = pending === 'estop' ? '正在请求急停，请核对板端回报。' : '请求已发送，等待主机响应。';
+        if (confirmKey) hint = `确认现场安全后，在 4 秒内再按一次 ${confirmKey}。间隔至少 0.5 秒，Esc 放弃。`;
+        text('hint', hint);
+        $('hint').className = confirmKey ? 'important' : '';
+        text('age', f.connected && s.board ? `帧龄 ${Math.round(s.board.age_s * 1000)} ms` : '暂无状态帧');
+        for (const id of ['online', 'armed', 'estop']) {
+          text(id, b ? (b[id] ? '是' : '否') : null);
+          $(id).className = b ? ((id === 'estop') === b[id] ? 'no' : 'yes') : '';
+        }
+        for (const id of ['rx_ok', 'rx_bad', 'uptime_s']) text(id, b?.[id]);
+        text('mode', b ? (b.manual_mode ? '手动' : '自动') : null);
+        text('num', n);
+        for (const id of ['tx', 'tx_short', 'rx_status', 'garbage'])
+          text(id, f.connected ? s.link[id] : null);
+        text(
+          'hostState',
+          !f.connected
+            ? ''
+            : s.host.estop
+              ? '主机急停'
+              : s.host.firing
+                ? '主机释放请求中'
+                : s.host.switch_right === 2
+                  ? '主机下档'
+                  : '主机使能',
+        );
+        text('rate', f.connected ? `/ LINK · ${s.link.rate_hz} Hz` : '/ LINK');
+      }
+      function addPort(path, kind = '') {
+        if (![...$('port').options].some((o) => o.value === path))
+          $('port').add(new Option(path + (kind ? ' · ' + kind : ''), path));
+      }
+      async function ports() {
+        if (scanning) return;
+        scanning = true;
+        render();
+        try {
+          const list = (await api('ports')).ports,
+            sel = $('port'),
+            old = sel.value;
+          sel.replaceChildren();
+          for (const p of list) addPort(p.path, p.kind);
+          if (state?.connected) addPort(state.port);
+          if (!sel.options.length) sel.add(new Option('未检测到串口，请检查配对', ''));
+          sel.value =
+            (state?.connected && state.port) ||
+            list.find((p) => p.path === old)?.path ||
+            list.find((p) => /JDY[-_ ]?31/i.test(p.path))?.path ||
+            list.find((p) => /SPP/i.test(p.path))?.path ||
+            sel.options[0].value;
+        } catch (e) {
+          message('无法刷新串口：' + e.message, 'bad');
+        } finally {
+          scanning = false;
+          render();
+        }
+      }
+      async function poll() {
+        if (polling || leaving || document.hidden || !local) return;
+        polling = true;
+        const ticket = generation,
+          start = clock();
+        try {
+          const next = await api('state', null, 600);
+          if (ticket !== generation) return;
+          if (!next.host || !next.link || !Array.isArray(next.log)) throw Error('无效状态');
+          state = next;
+          received = start;
+          problem = '';
+          if (state.host.estop && pending !== '0') stopped = true;
+          if (state.connected) {
+            addPort(state.port);
+            $('port').value = state.port;
+          }
+          if (!state.connected) {
+            started = fired = false;
+          } else if (state.board?.auto_state === 0 && state.host.switch_right === 2 && !pending) {
+            started = fired = false;
+          }
+          logView(state.log);
+        } catch (e) {
+          if (ticket === generation) problem = '状态请求失败：' + e.message;
+        } finally {
+          polling = false;
+          render();
+        }
+      }
+      async function link() {
+        if ($('connection').disabled) return;
+        const disconnect = !!state?.connected,
+          port = $('port').value;
+        if (!disconnect && (!flags().fresh || !port)) return;
+        if (!stopped) {
+          note = '';
+          tone = '';
+        }
+        linking = disconnect ? '断开中…' : '连接中…';
+        confirmKey = '';
+        generation++;
+        render();
+        try {
+          await api(disconnect ? 'disconnect' : 'connect', disconnect ? {} : { port }, 15000);
+          if (!disconnect && stopped) command('estop');
+        } catch (e) {
+          message('连接操作未确认：' + e.message, 'bad');
+        } finally {
+          linking = '';
+          generation++;
+          received = -Infinity;
+          render();
+          poll();
+        }
+      }
+      async function command(key) {
+        // 急停不等待任何普通请求。只允许最新请求更新界面，绝不自动重发动作。
+        const stop = key === 'estop',
+          f = flags();
+        if (!stop && !f[key]) {
+          confirmKey = '';
+          render();
+          return;
+        }
+        if (!stop && (key !== '0' || f.stop)) {
+          if (confirmKey !== key || clock() - confirmAt > 4000) {
+            confirmKey = key;
+            confirmAt = clock();
+            render();
+            return;
+          }
+          if (clock() - confirmAt < 500) return;
+        }
+        // 连接刷新与按键分别计数：重连后的急停不能被连接请求的 finally 误作旧按键。
+        confirmKey = '';
+        generation++;
+        const ticket = ++commandId;
+        pending = key;
+        if (stop) stopped = true;
+        if (key === '1') started = true;
+        if (key === '2') fired = true;
+        message(stop ? '已请求急停，请检查板端回报。' : '', stop ? 'bad' : 'warn');
+        try {
+          await api('key', { key });
+          if (ticket !== commandId) {
+            if (key === '0' && stopped) emergencyBeacon();
+            return;
+          }
+          if (key === '0') {
+            stopped = false;
+            started = fired = false;
+            message('主机已受理复位，请核对板端状态。', 'good');
+          } else if (stop) message('主机已受理急停。请核对 C 板急停标志和实际输出。', 'bad');
+          else message('请求已返回，以 C 板实时阶段为准。', 'good');
+        } catch (e) {
+          if (ticket !== commandId) return;
+          stopped = true;
+          message('请求结果未知，请立即核查现场并采取独立停机措施：' + e.message, 'bad');
+          if (!stop) emergencyBeacon();
+        } finally {
+          if (ticket === commandId) {
+            pending = '';
+            generation++;
+            received = -Infinity;
+            render();
+            poll();
+          }
+        }
+      }
+      function emergencyBeacon() {
+        if (!local) return;
+        const body = new Blob([JSON.stringify({ key: 'estop' })], { type: 'application/json' });
+        try {
+          if (navigator.sendBeacon?.('/api/key', body)) return;
+        } catch {}
+        fetch('/api/key', {
+          method: 'POST',
+          body,
+          keepalive: true,
+          mode: 'same-origin',
+          redirect: 'error',
+        }).catch(() => {});
+      }
+      function suspend() {
+        if (leaving) return;
+        leaving = true;
+        confirmKey = '';
+        received = -Infinity;
+        generation++;
+        commandId++;
+        if (state?.connected || linking || pending) {
+          stopped = true;
+          emergencyBeacon();
+        }
+        pending = '';
+        render();
+      }
+      function resume() {
+        if (!document.hidden) {
+          leaving = false;
+          poll();
+        }
+      }
+      $('stop').onclick = () => command('estop');
+      $('refresh').onclick = ports;
+      $('connection').onclick = link;
+      $('port').onchange = render;
+      for (const [key, btn] of Object.entries(buttons)) btn.onclick = () => command(key);
+      $('follow').onclick = () => {
+        follow = !follow;
+        text('follow', follow ? '暂停跟随' : '跟随最新');
+        $('follow').setAttribute('aria-pressed', String(follow));
+        if (follow) $('logs').scrollTop = $('logs').scrollHeight;
+      };
+      window.addEventListener(
+        'keydown',
+        (e) => {
+          const space = e.code === 'Space' || e.key === ' ';
+          if (space) {
+            e.preventDefault();
+            if (!e.repeat) command('estop');
+            return;
+          }
+          if (e.key === 'Enter' && e.repeat) {
+            e.preventDefault();
+            return;
+          }
+          if (e.key === 'Escape') {
+            confirmKey = '';
+            render();
+            return;
+          }
+          if (
+            e.repeat ||
+            e.isComposing ||
+            e.altKey ||
+            e.ctrlKey ||
+            e.metaKey ||
+            e.shiftKey ||
+            e.target.isContentEditable ||
+            e.target.closest?.('input,textarea,select,[role=textbox]')
+          )
+            return;
+          if (Object.hasOwn(buttons, e.key)) {
+            e.preventDefault();
+            command(e.key);
+          }
+        },
+        true,
+      );
+      document.addEventListener('focusin', (e) => {
+        if (e.target.matches('select,input,textarea,[contenteditable]')) {
+          confirmKey = '';
+          render();
+        }
+      });
+      window.addEventListener('blur', () => {
+        confirmKey = '';
+        render();
+      });
+      for (const event of ['pagehide', 'beforeunload']) window.addEventListener(event, suspend);
+      window.addEventListener('pageshow', resume);
+      document.addEventListener('visibilitychange', () => (document.hidden ? suspend() : resume()));
+      if (local) {
+        ports();
+        poll();
+        setInterval(() => {
+          render();
+          poll();
+        }, 200);
+      } else {
+        problem = '请使用 python3 tools/bt_web.py 启动，并在 127.0.0.1 独立打开。';
+        render();
+      }
+    </script>
+  </body>
+</html>

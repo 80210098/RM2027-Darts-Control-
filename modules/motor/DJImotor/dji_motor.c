@@ -155,8 +155,21 @@ static void DecodeDJIMotor(CANInstance *_instance)
     if (_instance->rx_len != 8u || ecd >= 8192u)
         return;
     uint32_t now = HAL_GetTick();
+    uint32_t gap_ms = now - motor->last_feedback_ms;
+    float speed_dps = RPM_2_ANGLE_PER_SEC * (float)(int16_t)(rxbuff[2] << 8 | rxbuff[3]);
     uint8_t reconnect = motor->feedback_received &&
-        (!DaemonIsOnline(motor->daemon) || now - motor->last_feedback_ms > DJI_FEEDBACK_TIMEOUT_MS);
+        (!DaemonIsOnline(motor->daemon) || gap_ms > DJI_FEEDBACK_TIMEOUT_MS);
+    if (motor->check_half_turn && motor->feedback_received) {
+        if (gap_ms > motor->max_feedback_gap_ms) motor->max_feedback_gap_ms = gap_ms;
+        // 毫秒时基有一拍量化误差。可能跨过半圈时，最短路径解圈的方向已不可靠。
+        float speed = fmaxf(fabsf(motor->last_raw_speed_dps), fabsf(speed_dps));
+        int delta = (int)ecd - (int)measure->ecd;
+        if (!reconnect && (delta == 4096 || delta == -4096 || speed * (gap_ms + 1u) >= 180000.0f)) {
+            motor->encoder_ambiguous = 1;
+            reconnect = 1; // 作废旧零位，不推测丢失的圈数
+        }
+    }
+    motor->last_raw_speed_dps = speed_dps;
     if (reconnect)
         motor->feedback_epoch++;
     motor->last_feedback_ms = now;
@@ -171,7 +184,7 @@ static void DecodeDJIMotor(CANInstance *_instance)
         measure->last_ecd = measure->ecd;
     measure->angle_single_round = ECD_ANGLE_COEF_DJI * (float)measure->ecd;
     measure->speed_aps          = (1.0f - SPEED_SMOOTH_COEF) * measure->speed_aps +
-                         RPM_2_ANGLE_PER_SEC * SPEED_SMOOTH_COEF * (float)((int16_t)(rxbuff[2] << 8 | rxbuff[3]));
+                         SPEED_SMOOTH_COEF * speed_dps;
     measure->speed_rpm    = measure->speed_aps / 6.0f;
     measure->real_current = (1.0f - CURRENT_SMOOTH_COEF) * measure->real_current +
                             CURRENT_SMOOTH_COEF * (float)((int16_t)(rxbuff[4] << 8 | rxbuff[5]));
@@ -330,6 +343,7 @@ void DJIMotorChangeFeed(DJIMotorInstance *motor, Closeloop_Type_e loop, Feedback
 void DJIMotorStop(DJIMotorInstance *motor)
 {
     motor->stop_flag = MOTOR_STOP;
+    motor->trajectory.peer = NULL;
 }
 
 void DJIMotorEnable(DJIMotorInstance *motor)
@@ -349,6 +363,7 @@ void DJIMotorSetRef(DJIMotorInstance *motor, float ref)
 {
     uint32_t irq_state = __get_PRIMASK();
     __disable_irq();
+    motor->trajectory.peer = NULL;
     motor->motor_controller.pid_ref = ref;
     motor->last_command_ms = HAL_GetTick();
     motor->command_feedback_epoch = motor->feedback_epoch;
@@ -357,8 +372,9 @@ void DJIMotorSetRef(DJIMotorInstance *motor, float ref)
 
 uint8_t DJIMotorFeedbackReady(DJIMotorInstance *motor)
 {
+    uint32_t received_ms = motor->last_feedback_ms;
     return motor->feedback_received && DaemonIsOnline(motor->daemon) &&
-           HAL_GetTick() - motor->last_feedback_ms <= DJI_FEEDBACK_TIMEOUT_MS;
+           HAL_GetTick() - received_ms <= DJI_FEEDBACK_TIMEOUT_MS;
 }
 
 uint8_t DJIMotorSetRefForEpoch(DJIMotorInstance *motor, float ref, uint32_t epoch)
@@ -367,6 +383,7 @@ uint8_t DJIMotorSetRefForEpoch(DJIMotorInstance *motor, float ref, uint32_t epoc
     __disable_irq();
     uint8_t valid = isfinite(ref) && DJIMotorFeedbackReady(motor) &&
                     motor->feedback_epoch == epoch;
+    motor->trajectory.peer = NULL;
     if (valid) {
         motor->motor_controller.pid_ref = ref;
         motor->last_command_ms = HAL_GetTick();
@@ -378,12 +395,63 @@ uint8_t DJIMotorSetRefForEpoch(DJIMotorInstance *motor, float ref, uint32_t epoc
     return valid;
 }
 
-static uint8_t MotorCommandReady(DJIMotorInstance *motor)
+static uint8_t ReferenceReady(DJIMotorInstance *motor)
 {
+    uint32_t issued_ms = motor->last_command_ms;
     return motor->stop_flag != MOTOR_STOP && DJIMotorFeedbackReady(motor) &&
         (!motor->command_timeout_ms ||
-         (HAL_GetTick() - motor->last_command_ms <= motor->command_timeout_ms &&
+         (HAL_GetTick() - issued_ms <= motor->command_timeout_ms &&
           motor->command_feedback_epoch == motor->feedback_epoch));
+}
+
+static uint8_t MotorCommandReady(DJIMotorInstance *motor)
+{
+    if (!ReferenceReady(motor)) return 0;
+    const DJIMotorTrajectory *cmd = &motor->running_trajectory;
+    DJIMotorInstance *peer = cmd->peer;
+    if (!peer) return motor->trajectory.peer == NULL;
+    // 两台共用一帧 CAN。即使在第一台 PID 算完后才重连，也不能单发另一台。
+    return motor->trajectory.peer == peer && peer->trajectory.peer == motor &&
+           ReferenceReady(peer) && cmd->epoch == motor->feedback_epoch &&
+           peer->running_trajectory.epoch == peer->feedback_epoch &&
+           HAL_GetTick() - cmd->issued_ms <= motor->command_timeout_ms;
+}
+
+static void SelectSpeedGains(DJIMotorInstance *motor, const DJISpeedGains *gains)
+{
+    if (motor->return_gains_active == (gains != NULL)) return;
+    motor->return_gains_active = gains != NULL;
+    PIDInstance *pid = &motor->motor_controller.speed_PID;
+    if (gains) {
+        motor->normal_gains = (DJISpeedGains){pid->Kp, pid->Ki, pid->Kd, pid->IntegralLimit};
+    } else {
+        gains = &motor->normal_gains;
+    }
+    pid->Kp = gains->kp;
+    pid->Ki = gains->ki;
+    pid->Kd = gains->kd;
+    pid->IntegralLimit = gains->integral_limit;
+    // 保留抗弹簧的积分电流，切换时只收紧限幅，避免重置整套 PID。
+    pid->Iout = fmaxf(-pid->IntegralLimit, fminf(pid->Iout, pid->IntegralLimit));
+}
+
+static float TrajectorySpeedPID(PIDInstance *pid, float measured, float ref, DJIMotorTrajectory *cmd)
+{
+    float direction = cmd->brake_direction;
+    // 已经超过本拍合成速度目标时，去掉带着机构继续加速的积分及梯形积分历史。
+    uint8_t braking = direction * measured >= 0 && direction * (measured - ref) >= 0;
+    if (braking) {
+        if (direction * pid->Iout > 0) pid->Iout = 0;
+        if (direction * pid->Last_Err > 0) pid->Last_Err = 0;
+        if (direction * cmd->current_ff > 0) cmd->current_ff = 0;
+    }
+    float output = PIDCalculate(pid, measured, ref);
+    // 通用 PID 在误差恰好为零时输出 0。负载保持时仍需原有反向力矩。
+    if (fabsf(pid->Err) <= pid->DeadBand && direction * pid->Iout < 0)
+        output = fmaxf(-pid->MaxOut, fminf(pid->Iout, pid->MaxOut));
+    if (braking && direction * output > 0) output = 0;
+    pid->Output = pid->Last_Output = output;
+    return output;
 }
 
 extern uint8_t vision_send_data[10];
@@ -393,6 +461,28 @@ int IfCANTransmit;
 uint8_t group, num,ys; // 电机组号和组内编号
 float motorset[4];float pid_measure, pid_ref;             // 电机PID测量值和设定值
 
+static void FinalizeTrajectories(void)
+{
+    uint32_t irq_state = __get_PRIMASK();
+    __disable_irq();
+    uint32_t now = HAL_GetTick();
+    for (size_t i = 0; i < idx; ++i) {
+        DJIMotorInstance *motor = dji_motor_instance[i];
+        const DJIMotorTrajectory *cmd = &motor->running_trajectory;
+        if (!cmd->peer) continue;
+        uint8_t *slot = sender_assignment[motor->sender_group].tx_buff + 2 * motor->message_num;
+        uint8_t ready = MotorCommandReady(motor);
+        if (!ready) memset(slot, 0, 2u);
+        if (motor->brake_saturated) motor->brake_saturation_ms += now - motor->brake_updated_ms;
+        motor->brake_updated_ms = now;
+        int16_t current = (int16_t)((uint16_t)slot[0] << 8 | slot[1]);
+        motor->brake_saturated = ready && cmd->return_gains &&
+            fabsf((float)current) >= motor->motor_settings.current_command_limit &&
+            current * motor->motor_controller.speed_PID.Measure < 0;
+    }
+    __set_PRIMASK(irq_state);
+}
+
 // 仅复制数据供 Ozone 读取，不反向写入电机、PID 或 CAN 缓冲区。
 static void UpdateMotorDebug(void)
 {
@@ -400,6 +490,7 @@ static void UpdateMotorDebug(void)
         DJIMotorInstance *motor = dji_motor_instance[i];
         volatile DJIMotorDebug *debug = &g_dji_motor_debug[i];
         uint8_t ready = MotorCommandReady(motor);
+        const DJIMotorTrajectory *cmd = &motor->running_trajectory;
         const uint8_t *frame = sender_assignment[motor->sender_group].tx_buff;
         uint8_t offset = 2u * motor->message_num;
         debug->can_bus = motor->motor_can_instance->can_handle == &hcan1 ? 1u : 2u;
@@ -414,7 +505,7 @@ static void UpdateMotorDebug(void)
         debug->speed_pid_output = ready ? motor->motor_controller.speed_PID.Output : 0.0f;
         debug->current_ff_raw =
             (motor->motor_settings.feedforward_flag & CURRENT_FEEDFORWARD) ?
-            *motor->motor_controller.current_feedforward_ptr : 0.0f;
+            (cmd->peer ? cmd->current_ff : *motor->motor_controller.current_feedforward_ptr) : 0.0f;
         debug->current_feedback_raw = motor->measure.real_current;
         debug->current_command_raw = (int16_t)((uint16_t)frame[offset] << 8 | frame[offset + 1u]);
         debug->update_count++;
@@ -431,7 +522,16 @@ void DJIMotorControl()
     Motor_Control_Setting_s *motor_setting; // 电机控制参数
     Motor_Controller_s *motor_controller;   // 电机控制器
     DJI_Motor_Measure_s *measure;           // 电机测量值
-    
+
+    // 双机命令快照只复制数据，PID 和 CAN 发送期间允许中断。
+    uint32_t irq_state = __get_PRIMASK();
+    __disable_irq();
+    for (size_t i = 0; i < idx; ++i) {
+        motor = dji_motor_instance[i];
+        if (motor->trajectory.peer) motor->running_trajectory = motor->trajectory;
+        else motor->running_trajectory.peer = NULL;
+    }
+    __set_PRIMASK(irq_state);
 
     // 遍历所有电机实例,进行串级PID的计算并设置发送报文的值
     for (size_t i = 0; i < idx; ++i) { // 减小访存开销,先保存指针引用
@@ -439,6 +539,8 @@ void DJIMotorControl()
         motor_setting    = &motor->motor_settings;
         motor_controller = &motor->motor_controller;
         measure          = &motor->measure;
+        DJIMotorTrajectory *cmd = &motor->running_trajectory;
+        SelectSpeedGains(motor, cmd->peer ? cmd->return_gains : NULL);
         DJIPIDCaptureBegin(motor, MotorCommandReady(motor));
         // 执行任务停滞或 CAN 反馈失效时，驱动层也必须发送零电流。
         if (!MotorCommandReady(motor)) {
@@ -453,11 +555,15 @@ void DJIMotorControl()
         }
         motor->control_active = 1;
         pid_ref          = motor_controller->pid_ref; // 保存设定值,防止motor_controller->pid_ref在计算过程中被修改
+        if (cmd->peer) {
+            pid_ref = cmd->target_deg;
+            motor_controller->angle_PID.MaxOut = cmd->correction_limit_dps;
+        }
         // pid_ref会顺次通过被启用的闭环充当数据的载体
         // 计算位置环,只有启用位置环且外层闭环为位置时会计算速度环输出
         if ((motor_setting->close_loop_type & ANGLE_LOOP) && motor_setting->outer_loop_type == ANGLE_LOOP) {
             if (motor_setting->angle_feedback_source == OTHER_FEED)
-                pid_measure = *motor_controller->other_angle_feedback_ptr;
+                pid_measure = cmd->peer ? cmd->angle_deg : *motor_controller->other_angle_feedback_ptr;
             else
                 pid_measure = measure->total_angle; // MOTOR_FEED,对total angle闭环,防止在边界处出现突跃
             // 更新pid_ref进入下一个环
@@ -471,20 +577,23 @@ void DJIMotorControl()
         // 计算速度环,(外层闭环为速度或位置)且(启用速度环)时会计算速度环
         if ((motor_setting->close_loop_type & SPEED_LOOP) && (motor_setting->outer_loop_type & (ANGLE_LOOP | SPEED_LOOP))) {
             if (motor_setting->feedforward_flag & SPEED_FEEDFORWARD)
-                pid_ref += *motor_controller->speed_feedforward_ptr;
+                pid_ref += cmd->peer ? cmd->speed_ff_dps : *motor_controller->speed_feedforward_ptr;
             if (motor_setting->speed_feedback_source == OTHER_FEED)
                 pid_measure = *motor_controller->other_speed_feedback_ptr;
             else // MOTOR_FEED
                 pid_measure = measure->speed_aps;
             // 更新pid_ref进入下一个环
             DJIPIDCaptureReference(motor, pid_ref, pid_measure);
-            pid_ref = PIDCalculate(&motor_controller->speed_PID, pid_measure, pid_ref);
+            if (cmd->peer && cmd->brake_direction != 0)
+                pid_ref = TrajectorySpeedPID(&motor_controller->speed_PID, pid_measure, pid_ref, cmd);
+            else
+                pid_ref = PIDCalculate(&motor_controller->speed_PID, pid_measure, pid_ref);
         }
 
 
         // 计算电流环,目前只要启用了电流环就计算,不管外层闭环是什么,并且电流只有电机自身传感器的反馈
         if (motor_setting->feedforward_flag & CURRENT_FEEDFORWARD)
-            pid_ref += *motor_controller->current_feedforward_ptr;
+            pid_ref += cmd->peer ? cmd->current_ff : *motor_controller->current_feedforward_ptr;
         if (motor_setting->close_loop_type & CURRENT_LOOP) {
             pid_ref = PIDCalculate(&motor_controller->current_PID, measure->real_current, pid_ref);
         }
@@ -537,6 +646,7 @@ int index = 0;
     }
 #endif
 
+    FinalizeTrajectories();
     UpdateMotorDebug();
 
 #if defined(CHASSIS_BOARD)

@@ -49,11 +49,29 @@ typedef struct
     int32_t total_round; // 总圈数,注意方向
 } DJI_Motor_Measure_s;
 
+typedef struct {
+    float kp, ki, kd, integral_limit;
+} DJISpeedGains;
+
+// 双机共用一个提交时刻。执行任务写入，电机任务在计算任一轴之前成对取样。
+typedef struct {
+    struct DJIMotorInstance *peer;
+    uint32_t epoch;
+    uint32_t issued_ms;
+    float target_deg;
+    float angle_deg;
+    float correction_limit_dps;
+    float speed_ff_dps;
+    float current_ff;
+    float brake_direction; // 原始转子方向，0 关闭顺向超速保护
+    const DJISpeedGains *return_gains;
+} DJIMotorTrajectory;
+
 /**
  * @brief DJI intelligent motor typedef
  *
  */
-typedef struct
+typedef struct DJIMotorInstance
 {
     DJI_Motor_Measure_s measure;            // 电机测量值
     Motor_Control_Setting_s motor_settings; // 电机设置
@@ -78,6 +96,17 @@ typedef struct
     uint32_t last_command_ms;
     uint32_t command_feedback_epoch; // 指令所依据的反馈周期；重连后旧参考不能恢复输出
     uint8_t control_active;
+    uint8_t check_half_turn; // 启用高速多圈位置连续性校验
+    float last_raw_speed_dps;
+    volatile uint8_t encoder_ambiguous;
+    volatile uint32_t max_feedback_gap_ms;
+    DJIMotorTrajectory trajectory;
+    DJIMotorTrajectory running_trajectory;
+    DJISpeedGains normal_gains;
+    uint8_t return_gains_active;
+    uint8_t brake_saturated;
+    uint32_t brake_updated_ms;
+    uint32_t brake_saturation_ms;
 } DJIMotorInstance;
 
 /* Ozone 全局观察副本，按电机注册顺序排列；只读诊断，不参与控制。

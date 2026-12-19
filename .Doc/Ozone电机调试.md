@@ -36,3 +36,14 @@ g_dji_motor_debug[0].update_count
 各字段逐项复制，实时观察不是原子快照，不能用来推断微秒级时序。
 全局副本写入值会被下一次驱动刷新覆盖；调参仍修改 `application/robot_def.h` 后重新编译烧录。
 无需手填 RAM 地址，重新编译后通过同名符号读取。
+
+## 1、2 号 M3508 输出轴扭矩估算
+
+重新打开 `photo_gate.jdebug`，`Watched Data 1` 顶部会显示 1 号和 2 号的估算值及各自的 `feedback_ready`，刷新频率为 5 Hz。已有与板上固件匹配且包含 `g_dji_motor_debug` 的 ELF 即可使用。
+
+```c
+g_dji_motor_debug[0].current_feedback_raw * (20.0 / 16384.0) * 0.3
+g_dji_motor_debug[1].current_feedback_raw * (20.0 / 16384.0) * 0.3
+```
+
+单位为 N·m。估算将 C620 手册给出的指令电流比例 `20 A / 16384` 用于反馈，再乘 M3508 手册中的减速电机转矩常数 `0.3 N·m/A`。反馈比例和实际轴端扭矩均未经台架校准。数值保留各电调反馈的正负号，比较两路大小时看绝对值。对应的 `feedback_ready` 为 1 时才读该路数值。

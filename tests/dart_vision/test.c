@@ -5,6 +5,20 @@
 #include "dart_vision.h"
 #include "robot_def.h"
 #include "ins_quaternion.h"
+#include "bsp_usb.h"
+USBD_HandleTypeDef hUsbDeviceFS;
+static USBD_CDC_HandleTypeDef cdc;
+static USBCallback usb_receive;
+static uint8_t usb_rx[64],usb_tx[DV_FEEDBACK_SIZE];
+static uint8_t *pending_usb_tx;
+static unsigned usb_sent;
+uint8_t *USBInit(USB_Init_Config_s config)
+{ usb_receive=config.rx_cbk;return usb_rx; }
+uint8_t CDC_Transmit_FS(uint8_t *bytes,uint16_t size)
+{
+ assert(size==DV_FEEDBACK_SIZE);memcpy(usb_tx,bytes,size);
+ pending_usb_tx=bytes;++usb_sent;cdc.TxState=1;return USBD_OK;
+}
 static DartVisionFeedback fb;
 static uint32_t now;
 static void step(void){(void)DartVisionStep(1,1,&fb,now);}
@@ -91,5 +105,24 @@ static void imu_snapshot(void)
  q[0]=1.1f;INS_PublishQuaternion(q,0xfffffff0u);assert(INS_GetQuaternionSnapshot(out,20) && fabsf(out[0]-1)<1e-6f);
  assert(!INS_GetQuaternionSnapshot(NULL,20));
 }
+static void usb_transport(void)
+{
+ start(1000);DartVisionUSBInit();assert(usb_receive);
+ hUsbDeviceFS=(USBD_HandleTypeDef){.dev_state=USBD_STATE_CONFIGURED,.pClassData=&cdc};
+ DVEncodeYaw(2.1f,usb_rx);usb_receive(3);
+ memmove(usb_rx,usb_rx+3,DV_YAW_SIZE-3);usb_receive(DV_YAW_SIZE-3);step();
+ assert(dart_vision.accepted==1 && dart_vision.target_deg==2.1f);
+ DartVisionUSBPoll(now);float measured;
+ assert(usb_sent==1 && DVDecodeYawFeedback(usb_tx,&measured) && measured==2);
+ uint8_t in_flight[DV_FEEDBACK_SIZE];memcpy(in_flight,pending_usb_tx,sizeof(in_flight));
+ now+=20;fb.angle_deg=3;step();DartVisionUSBPoll(now);
+ assert(usb_sent==1 && memcmp(in_flight,pending_usb_tx,sizeof(in_flight))==0);
+ cdc.TxState=0;DartVisionUSBPoll(now);
+ assert(usb_sent==2 && DVDecodeYawFeedback(usb_tx,&measured) && measured==3);
+ cdc.TxState=0;now+=20;fb.ready=0;step();DartVisionUSBPoll(now);assert(usb_sent==2);
+ fb.ready=1;step();now+=101;DartVisionUSBPoll(now);assert(usb_sent==2);
+ now++;(void)DartVisionStep(1,0,&fb,now);DVEncodeYaw(-1,usb_rx);usb_receive(DV_YAW_SIZE);
+ (void)DartVisionStep(1,0,&fb,now);assert(!dart_vision.link_online && dart_vision.target_deg==3);
+}
 int main(void)
-{protocol();absolute_and_timeout();rejection();encoder_snapshot();imu_snapshot();puts("PASS encoder yaw feedback/target protocol, absolute target/idempotence, manual transition, timeout, invalid frames, IMU snapshot");}
+{protocol();absolute_and_timeout();rejection();encoder_snapshot();imu_snapshot();usb_transport();puts("PASS encoder yaw feedback/target protocol, USB receive callback and transmit, absolute target/idempotence, manual transition, timeout, invalid frames, IMU snapshot");}

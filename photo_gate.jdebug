@@ -6,6 +6,18 @@ void OnProjectLoad(void) {
   Project.AddSvdFile("$(ProjectDir)/STM32F407.svd");
   File.Open("$(ProjectDir)/build/basic_framework.elf");
   Window.Show("Watched Data 1");
+
+  // CAN1 M3508 IDs 1 and 2: estimated gearbox-output torque in N*m.
+  // Assume C620 feedback uses the command scale (20 A / 16384); M3508 Kt is 0.3 N*m/A.
+  Window.Add("Watched Data 1", "g_dji_motor_debug[0].current_feedback_raw * (20.0 / 16384.0) * 0.3");
+  Edit.RefreshRate("g_dji_motor_debug[0].current_feedback_raw * (20.0 / 16384.0) * 0.3", 5);
+  Window.Add("Watched Data 1", "g_dji_motor_debug[0].feedback_ready");
+  Edit.RefreshRate("g_dji_motor_debug[0].feedback_ready", 5);
+  Window.Add("Watched Data 1", "g_dji_motor_debug[1].current_feedback_raw * (20.0 / 16384.0) * 0.3");
+  Edit.RefreshRate("g_dji_motor_debug[1].current_feedback_raw * (20.0 / 16384.0) * 0.3", 5);
+  Window.Add("Watched Data 1", "g_dji_motor_debug[1].feedback_ready");
+  Edit.RefreshRate("g_dji_motor_debug[1].feedback_ready", 5);
+
   Window.Add("Watched Data 1", "g_dart_speed_mps");
   Edit.RefreshRate("g_dart_speed_mps", 5);
   Window.Add("Watched Data 1", "g_dart_speed_kmh");
@@ -67,6 +79,24 @@ void OnProjectLoad(void) {
   Edit.RefreshRate("dart_launch_state.zero_valid_mask", 5);
   Window.Add("Watched Data 1", "dart_launch_state.reference_lost_mask");
   Edit.RefreshRate("dart_launch_state.reference_lost_mask", 5);
+  Window.Add("Watched Data 1", "dart_auto.state");
+  Edit.RefreshRate("dart_auto.state", 5);
+  Window.Add("Watched Data 1", "dart_auto.fault");
+  Edit.RefreshRate("dart_auto.fault", 5);
+  Window.Add("Watched Data 1", "dart_auto.last_move_ms");
+  Edit.RefreshRate("dart_auto.last_move_ms", 5);
+  Window.Add("Watched Data 1", "dart_auto.last_return_ms");
+  Edit.RefreshRate("dart_auto.last_return_ms", 5);
+  Window.Add("Watched Data 1", "dart_return");
+  Edit.RefreshRate("dart_return", 5);
+  Window.Add("Watched Data 1", "dart_auto.tracking_error_deg");
+  Edit.RefreshRate("dart_auto.tracking_error_deg", 5);
+  Window.Add("Watched Data 1", "dart_auto.sync_error_deg");
+  Edit.RefreshRate("dart_auto.sync_error_deg", 5);
+  Window.Add("Watched Data 1", "g_dji_motor_debug[0].speed_ref_dps");
+  Edit.RefreshRate("g_dji_motor_debug[0].speed_ref_dps", 5);
+  Window.Add("Watched Data 1", "g_dji_motor_debug[1].speed_ref_dps");
+  Edit.RefreshRate("g_dji_motor_debug[1].speed_ref_dps", 5);
 }
 
 // After state=2: stop the mechanism using its normal control, then halt CPU.

@@ -58,7 +58,13 @@ void MX_USART1_UART_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN USART1_Init 2 */
-
+#if DART_CTRL_SRC == DART_CTRL_SRC_BLUETOOTH
+  huart1.Init.BaudRate = DART_BT_BAUDRATE;
+  if (HAL_UART_Init(&huart1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+#endif
   /* USER CODE END USART1_Init 2 */
 
 }
