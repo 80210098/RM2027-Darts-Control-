@@ -88,6 +88,8 @@ AUTO_FAULT_NAMES = {
     9: "双机同步差(已停用)",
     10: "单程运动超时未收敛",
     11: "任务调度间隔异常(>20ms)",
+    12: "自动中断，需人工复位并确认零位",
+    13: "执行器输出失败，检查舵机 PWM 并人工复位",
 }
 
 BAUD_MAP = {
@@ -744,8 +746,11 @@ def cmd_at(args: argparse.Namespace) -> int:
     return 0
 
 
+TELEMETRY_TIMEOUT_S = 1.5
+
+
 class AutoControlState:
-    """极简自动发射控制状态机：1=自动上弹，2=发射，0=取消/复位，SPACE=急停。"""
+    """1 自动上弹，2 人工释放，0 回下档或解除软件急停，SPACE 请求急停。"""
 
     def __init__(self) -> None:
         self.switch_right = SW_DOWN
@@ -754,8 +759,7 @@ class AutoControlState:
         self.estop = False
 
         self.fire_pulse_until = 0.0
-        self.rearm_down_until = 0.0
-        self.pending_load_after_rearm = False
+        self.status_at = 0.0
         self.saw_release_stage = False
         self.session_shots = 0
         self.board_status: Optional[BoardStatus] = None
@@ -767,9 +771,8 @@ class AutoControlState:
         self.switch_left = SW_DOWN
         self.rocker_l1 = 0
         self.fire_pulse_until = 0.0
-        self.pending_load_after_rearm = False
         self.saw_release_stage = False
-        self.last_action = f"!! E-STOP ({reason})：已立即停机，按 [0] 解除急停并回到待机 !!"
+        self.last_action = f"E-STOP ({reason}) 已请求急停。请核对板端回报，按 [0] 解除软件急停。"
 
     def cancel_to_idle(self, reason: str = "已取消并回到待机") -> None:
         self.estop = False
@@ -777,15 +780,29 @@ class AutoControlState:
         self.switch_left = SW_DOWN
         self.rocker_l1 = 0
         self.fire_pulse_until = 0.0
-        self.pending_load_after_rearm = False
         self.saw_release_stage = False
-        self.last_action = f"{reason} —— 按 [1] 开始自动上弹"
+        self.last_action = reason
 
     def on_board_status(self, st: BoardStatus, now: float) -> None:
         prev = self.board_status
         self.board_status = st
+        self.status_at = now
 
-        if st.auto_state == AUTO_RELEASE:
+        if st.auto_state == AUTO_FAULT or st.auto_fault:
+            fault_txt = AUTO_FAULT_NAMES.get(st.auto_fault, f"故障码 {st.auto_fault}")
+            self.switch_right = self.switch_left = SW_DOWN
+            self.rocker_l1 = 0
+            self.fire_pulse_until = 0.0
+            self.saw_release_stage = False
+            self.last_action = f"C 板故障 {fault_txt}。请停机卸除储能，人工复位并确认零位。"
+            return
+
+        if not st.online or not st.armed or st.estop or st.manual_mode:
+            if self.switch_right != SW_DOWN and not self.estop:
+                self.cancel_to_idle("C 板未就绪，已回下档，等待新的待机回报。")
+            return
+
+        if st.auto_state == AUTO_RELEASE and self.switch_right == SW_UP:
             self.saw_release_stage = True
 
         # 发射完成：C板从 RELEASE 回到 IDLE 后，自动撤回上档并计数，等待下次按 1。
@@ -803,31 +820,25 @@ class AutoControlState:
         if prev is not None and prev.auto_state != AUTO_WAIT_RELEASE and st.auto_state == AUTO_WAIT_RELEASE:
             self.last_action = "★ 上弹流程完毕！现在可以按 [2] 发射（或按 [0]/空格 取消）"
 
-        # 发生故障自动回落到安全下档
-        if st.auto_state == AUTO_FAULT and self.switch_right != SW_DOWN:
-            fault_txt = AUTO_FAULT_NAMES.get(st.auto_fault, f"故障码 {st.auto_fault}")
-            self.switch_right = SW_DOWN
-            self.switch_left = SW_DOWN
-            self.rocker_l1 = 0
-            self.fire_pulse_until = 0.0
-            self.pending_load_after_rearm = False
-            self.last_action = f"C板自动流程报错：{fault_txt}；已切回待机，排查后按 [1] 重试"
-            return
-
-        # C板因断联/重启处于未解锁状态时自动回下档以重新解锁
-        if not st.armed and self.switch_right != SW_DOWN and not self.estop:
-            self.cancel_to_idle("C板未解锁，已自动回下档重新同步")
-
     def tick(self, now: float) -> None:
         if self.rocker_l1 and now >= self.fire_pulse_until:
             self.rocker_l1 = 0
-        if self.pending_load_after_rearm and now >= self.rearm_down_until:
-            self.pending_load_after_rearm = False
-            if not self.estop:
-                self.switch_right = SW_UP
-                self.switch_left = SW_UP
-                self.rocker_l1 = 0
-                self.last_action = "已下发 [1] 自动上弹指令，正在执行上弹流程..."
+
+    def ready(self, now: float) -> bool:
+        st = self.board_status
+        return bool(st and st.online and st.armed and not st.manual_mode and not st.estop
+                    and not self.estop and not st.auto_fault and st.auto_state != AUTO_FAULT
+                    and now - self.status_at <= TELEMETRY_TIMEOUT_S)
+
+    def can_load(self, now: float) -> bool:
+        st = self.board_status
+        return (self.ready(now) and st.auto_state == AUTO_IDLE
+                and self.switch_right == st.switch_right == SW_DOWN)
+
+    def can_fire(self, now: float) -> bool:
+        st = self.board_status
+        return (self.ready(now) and st.auto_state == AUTO_WAIT_RELEASE and not self.rocker_l1
+                and self.switch_right == st.switch_right == SW_UP)
 
     def handle_key(self, ch: int, now: float) -> bool:
         """返回 False 表示退出程序。"""
@@ -837,7 +848,7 @@ class AutoControlState:
             self.trigger_estop("空格/X 急停")
             return True
         if ch == ord("0"):
-            self.cancel_to_idle("已按 [0] 取消/复位")
+            self.cancel_to_idle("已请求下档并解除软件急停。故障锁定时需人工确认零位。")
             return True
 
         st = self.board_status
@@ -847,11 +858,17 @@ class AutoControlState:
         if st.manual_mode:
             self.last_action = "C 板报告手动模式，请烧录蓝牙自动固件（DART_CONTROL_MODE=2）。"
             return True
+        if st.auto_state == AUTO_FAULT or st.auto_fault:
+            self.last_action = "板端故障锁定。请先人工复位并确认零位，等待板端恢复待机。"
+            return True
+        if self.estop or st.estop:
+            self.last_action = "当前处于急停状态，请按 [0] 并等待板端解除急停。"
+            return True
+        if not self.ready(now):
+            self.last_action = "板端未就绪或状态帧超时，请等待新的有效回报。"
+            return True
 
         if ch == ord("1"):
-            if self.estop:
-                self.last_action = "当前处于急停状态，请先按 [0] 解除急停后再按 [1] 上弹"
-                return True
             if st.auto_state in (
                 AUTO_PREPARE,
                 AUTO_FEED_UP,
@@ -865,14 +882,8 @@ class AutoControlState:
             if st.auto_state == AUTO_WAIT_RELEASE:
                 self.last_action = "已经上弹完毕，直接按 [2] 发射即可（如需取消请按 [0]）"
                 return True
-            # 若刚结束上一次流程且还没发够下档帧，先发 120ms 下档确保上升沿有效
-            if self.switch_right != SW_DOWN or not st.armed:
-                self.switch_right = SW_DOWN
-                self.switch_left = SW_DOWN
-                self.rocker_l1 = 0
-                self.rearm_down_until = now + 0.12
-                self.pending_load_after_rearm = True
-                self.last_action = "正在同步待机下档，随后自动开始 [1] 上弹..."
+            if not self.can_load(now):
+                self.last_action = "等待板端和主机回到待机下档。"
             else:
                 self.switch_right = SW_UP
                 self.switch_left = SW_UP
@@ -881,17 +892,11 @@ class AutoControlState:
             return True
 
         if ch == ord("2"):
-            if self.estop:
-                self.last_action = "当前处于急停状态，无法发射（请先按 [0] 复位）"
-                return True
-            if st.auto_state != AUTO_WAIT_RELEASE:
+            if not self.can_fire(now):
                 self.last_action = (
                     f"拦截发射：尚未上弹完毕（当前：{AUTO_STATE_NAMES.get(st.auto_state, '?')}），"
                     "请先按 [1] 等上弹完毕后再按 [2]"
                 )
-                return True
-            if self.rocker_l1 != 0:
-                self.last_action = "正在发送发射释放脉冲，请勿重复按键"
                 return True
             self.switch_right = SW_UP
             self.switch_left = SW_UP
@@ -952,7 +957,7 @@ def run_auto_control_ui(
                 if garbage:
                     garbage_total += len(garbage)
 
-            if state.board_status is not None and (now - last_status_at) > 1.5:
+            if state.board_status is not None and (now - last_status_at) > TELEMETRY_TIMEOUT_S:
                 if state.switch_right != SW_DOWN:
                     state.cancel_to_idle("C板状态帧超时(>1.5s)，已自动回待机防重连突动")
                     log_line("auto drop to DOWN: telemetry timeout")
@@ -1017,7 +1022,7 @@ def run_auto_control_ui(
             put(6, "按键操作：", curses.A_BOLD)
             put(7, "  [ 1 ]     自动上弹（供镖下降 -> 平台上升 -> 拉弦 -> 扣扳机 -> 回程，停在待发位）")
             put(8, "  [ 2 ]     发射    （仅在上弹完毕后生效，发射完自动回待机，不会自动连发上弹）")
-            put(9, "  [ 0 ]     取消/复位（中断上弹、清除故障或解除急停，回到待机）")
+            put(9, "  [ 0 ]     回下档 / 解除软件急停，故障锁定需人工确认零位")
             put(10, "  [ SPACE ] 紧急停机 E-STOP（立即切断所有电机与舵机输出）")
             put(11, "  [ ESC ]   发送急停并安全退出")
             put(13, f"提示: {state.last_action}")

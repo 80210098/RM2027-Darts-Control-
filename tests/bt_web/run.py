@@ -233,8 +233,8 @@ class WebTest(unittest.TestCase):
         self.key('2')
         self.until(lambda s: s['host']['firing'] and not s['can_fire'] and self.board.frames[-1][1] != 0)
         self.assertFalse(self.stage(7)['can_fire'])
-        s = self.stage(0, cycles=1)
-        self.assertTrue(s['can_load'])
+        self.stage(0, cycles=1)
+        s = self.until(lambda s: s['can_load'])
         self.assertEqual(s['host']['shots'], 1)
         self.assertEqual(s['board']['completed_cycles'], 1)
         self.assertFalse(s['host']['firing'])
@@ -261,6 +261,18 @@ class WebTest(unittest.TestCase):
         self.assertFalse(s['host']['estop'])
         self.assertEqual(self.board.frames[-1][:2], (DOWN, 0))
 
+    def test_cancel_rejects_delayed_wait_status(self):
+        self.enable()
+        self.stage(6)
+        self.key('0')
+        self.assertIn('拦截', self.key('2')['msg'])
+        self.assertFalse(self.state()['can_fire'])
+        self.assertEqual(self.state()['host']['switch_right'], br.SW_DOWN)
+        self.stage(8, fault=12)
+        self.key('0')
+        self.assertIn('锁定', self.key('1')['msg'])
+        self.assertFalse(self.state()['can_load'])
+
     def test_manual_fault_cancel_and_noise(self):
         self.board.set(manual=True, noise=b'xyz')
         s = self.connect()
@@ -275,11 +287,14 @@ class WebTest(unittest.TestCase):
         self.key('0')
         self.assertEqual(self.state()['host']['switch_right'], br.SW_DOWN)
         self.stage(0)
+        self.until(lambda s: s['can_load'])
         self.key('1')
         s = self.stage(8, fault=4)
         self.assertEqual(s['host']['switch_right'], br.SW_DOWN)
         self.assertIn('超时', s['board']['auto_fault_name'])
-        self.assertFalse(s['can_fire'])
+        self.assertFalse(s['can_fire'] or s['can_load'])
+        self.key('1')
+        self.assertEqual(self.state()['host']['switch_right'], br.SW_DOWN)
 
     def test_disconnect_five_stop_frames(self):
         self.enable()
@@ -290,6 +305,15 @@ class WebTest(unittest.TestCase):
         self.assertEqual(sum(f == STOP for f, _, _ in tail), 5)
         self.assertEqual([item[:2] for item in tail[-5:]], [(STOP, 0)] * 5)
         self.request('/api/disconnect', {})
+
+    def test_previous_connection_cleanup_does_not_close_new_transport(self):
+        self.connect()
+        self.session.disconnect()
+        replacement = MockBoard()
+        self.session.connect(PORT, replacement)
+        self.session.disconnect('链路异常', self.board)
+        self.assertTrue(self.state()['connected'] and replacement.opened)
+        self.assertFalse(self.board.opened)
 
     def test_browser_timeout_real_clock(self):
         self.assertEqual(web.BROWSER_TIMEOUT_S, 1.5)

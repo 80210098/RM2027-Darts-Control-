@@ -173,6 +173,10 @@ def run_python_interop_tests(vectors: dict[str, bytes]) -> None:
     assert acs.switch_right == bt_remote.SW_DOWN
     acs.handle_key(ord("0"), 3.2)  # 按 0 解除急停回到待机
     assert not acs.estop and acs.switch_right == bt_remote.SW_DOWN
+    acs.handle_key(ord("1"), 5.0)  # 过期的待机回报不能启动，也不排队等重连
+    acs.on_board_status(idle_st, 5.1)
+    acs.tick(5.4)
+    assert acs.switch_right == bt_remote.SW_DOWN and acs.can_load(5.4)
 
     # End-to-end POSIX pipe test of `bt_remote.py ping` against simulated C-board responder
     h2b_r, h2b_w = os.pipe()

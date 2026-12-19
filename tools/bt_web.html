@@ -683,7 +683,7 @@
               <span>触发 / 发射</span><kbd>2</kbd>
             </button>
             <button id="reset" data-key="0" aria-keyshortcuts="0" disabled>
-              <span>取消 / 复位</span><kbd>0</kbd>
+              <span>取消 / 解除急停</span><kbd>0</kbd>
             </button>
           </div>
           <p id="hint" role="status">未连接。急停始终可按，送达需核对板端回报。</p>
@@ -775,7 +775,7 @@
       const buttons = Object.fromEntries(
         [...document.querySelectorAll('[data-key]')].map((el) => [el.dataset.key, el]),
       );
-      const labels = { 1: '自动准备 / 上弹', 2: '触发 / 发射', 0: '取消 / 复位' };
+      const labels = { 1: '自动准备 / 上弹', 2: '触发 / 发射', 0: '取消 / 解除急停' };
       const stages = [
         '待机',
         '平台下降',
@@ -951,6 +951,9 @@
           title = '固件模式不匹配';
           code = 'MANUAL';
           detail = 'C 板运行手动模式固件，已锁定自动操作。';
+        } else if (n === 8 || b.auto_fault) {
+          title = '板端故障锁定';
+          detail = b.auto_fault_name + '。请停机卸除储能，人工复位并确认零位。';
         } else if (!b.online || !b.armed) {
           title = !b.online ? 'C 板离线' : 'C 板未就绪';
           detail = '自动操作已锁定。板端阶段：' + (stages[n] || n);
@@ -991,7 +994,8 @@
         }
         let hint = '自动操作已锁定。急停始终可按，送达需核对板端回报。';
         if (f['1'] || f['2']) hint = '上弹、发射均需二次确认。按 0 取消流程，空格立即急停。';
-        else if (f.stop) hint = '0 会解除急停。确认现场安全后才能复位。';
+        else if (f.stop) hint = '确认现场安全后，按 0 解除软件急停。';
+        else if (n === 8 || b?.auto_fault) hint = '0 仅请求下档。机械复位后请在 Ozone 确认零位。';
         else if (f.live && n >= 1 && n <= 5) hint = '准备中，禁止提前发射。按 0 取消，空格立即急停。';
         if (pending)
           hint = pending === 'estop' ? '正在请求急停，请核对板端回报。' : '请求已发送，等待主机响应。';
@@ -1143,7 +1147,7 @@
           if (key === '0') {
             stopped = false;
             started = fired = false;
-            message('主机已受理复位，请核对板端状态。', 'good');
+            message('主机已请求下档，请核对板端状态。', 'good');
           } else if (stop) message('主机已受理急停。请核对 C 板急停标志和实际输出。', 'bad');
           else message('请求已返回，以 C 板实时阶段为准。', 'good');
         } catch (e) {

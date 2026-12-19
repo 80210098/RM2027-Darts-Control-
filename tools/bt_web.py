@@ -5,7 +5,7 @@
     python3 tools/bt_web.py            # 打开 http://127.0.0.1:8765
     python3 tools/bt_web.py --port 9000
 
-服务器只监听 127.0.0.1。蓝牙链路、协议与 1 上弹 / 2 发射 / 0 复位 / 急停
+服务器只监听 127.0.0.1。蓝牙链路、协议与 1 上弹 / 2 发射 / 0 下档 / 急停
 状态机全部复用 tools/bt_remote.py，与终端版行为一致。
 """
 
@@ -36,7 +36,7 @@ LOADING_STATES = (
     br.AUTO_RETURN_HOME,
 )
 BROWSER_TIMEOUT_S = 1.5   # 页面停止轮询超过该时间且处于使能态时，自动回待机
-TELEMETRY_TIMEOUT_S = 1.5 # C 板状态帧超时，自动回待机
+TELEMETRY_TIMEOUT_S = br.TELEMETRY_TIMEOUT_S
 
 
 class Session:
@@ -49,6 +49,7 @@ class Session:
         self.transport: Any = None
         self.thread: Optional[threading.Thread] = None
         self.running = False
+        self.connection_lock = threading.Lock()
         self.port = ""
         self.error = ""
         self.log: Deque[Dict[str, str]] = collections.deque(maxlen=80)
@@ -71,6 +72,11 @@ class Session:
 
     # ---------- 链路管理 ----------
     def connect(self, port: str, transport: Any = None) -> None:
+        # 串口打开与断开串行完成，避免旧会话的收尾关闭新连接。急停使用独立状态锁。
+        with self.connection_lock:
+            self._connect(port, transport)
+
+    def _connect(self, port: str, transport: Any) -> None:
         with self.lock:
             if self.running:
                 raise RuntimeError("已连接，请先断开")
@@ -78,8 +84,8 @@ class Session:
             self.error = ""
             self.port = port
             self._log(f"正在连接 {port} ...")
-        tr = transport if transport is not None else br.open_transport(port, self.baud)
         try:
+            tr = transport if transport is not None else br.open_transport(port, self.baud)
             tr.open()
         except Exception as exc:
             with self.lock:
@@ -94,7 +100,12 @@ class Session:
             self.thread = threading.Thread(target=self._loop, daemon=True)
             self.thread.start()
 
-    def disconnect(self, reason: str = "用户断开") -> None:
+    def disconnect(self, reason: str = "用户断开", failed_transport: Any = None) -> None:
+        with self.connection_lock:
+            if failed_transport is None or failed_transport is self.transport:
+                self._disconnect(reason)
+
+    def _disconnect(self, reason: str) -> None:
         with self.lock:
             if not self.running:
                 return
@@ -102,24 +113,28 @@ class Session:
             tr = self.transport
         if self.thread is not None and self.thread is not threading.current_thread():
             self.thread.join(timeout=1.0)
-        self._send_safe_stop(tr)
+        sent = self._send_safe_stop(tr)
         try:
             tr.close()
         except Exception:
             pass
         with self.lock:
             self.transport = None
-            self._log(f"已断开（{reason}），已发送急停+下档安全帧", "warn")
+            self._log(f"已断开（{reason}），急停下档帧写入 {sent}/5，需现场核对输出", "warn")
 
-    def _send_safe_stop(self, tr: Any) -> None:
+    def _send_safe_stop(self, tr: Any) -> int:
+        sent = 0
         for _ in range(5):
             self.seq = (self.seq + 1) & 0xFF
             try:
-                tr.write(br.encode_ctrl_frame(seq=self.seq, switch_right=br.SW_DOWN,
-                                              switch_left=br.SW_DOWN, estop=True))
+                packet = br.encode_ctrl_frame(seq=self.seq, switch_right=br.SW_DOWN,
+                                              switch_left=br.SW_DOWN, estop=True)
+                if tr.write(packet) == len(packet):
+                    sent += 1
             except Exception:
                 break
             time.sleep(0.02)
+        return sent
 
     # ---------- 控制 ----------
     def press(self, key: str) -> str:
@@ -157,7 +172,7 @@ class Session:
                 except Exception as exc:
                     self.error = f"读取失败：{exc}"
                     self._log(self.error, "error")
-                    threading.Thread(target=self.disconnect, args=("链路异常",), daemon=True).start()
+                    threading.Thread(target=self.disconnect, args=("链路异常", self.transport), daemon=True).start()
                     return
                 if raw:
                     for ev in self.decoder.feed(raw):
@@ -184,7 +199,7 @@ class Session:
                     except Exception as exc:
                         self.error = f"发送失败：{exc}"
                         self._log(self.error, "error")
-                        threading.Thread(target=self.disconnect, args=("链路异常",), daemon=True).start()
+                        threading.Thread(target=self.disconnect, args=("链路异常", self.transport), daemon=True).start()
                         return
                     self.tx_count += 1
                     if n != len(pkt):
@@ -216,8 +231,6 @@ class Session:
                     "rx_bad": bs.rx_bad,
                     "uptime_s": round(bs.uptime_10ms * 0.01, 1),
                 }
-            ready = (self.running and bs is not None and not bs.manual_mode and not st.estop
-                     and now - self.last_status_at <= TELEMETRY_TIMEOUT_S)
             return {
                 "connected": self.running,
                 "port": self.port,
@@ -230,8 +243,8 @@ class Session:
                     "shots": st.session_shots,
                     "last_action": st.last_action,
                 },
-                "can_load": bool(ready and bs.auto_state in (br.AUTO_IDLE, br.AUTO_FAULT)),
-                "can_fire": bool(ready and bs.auto_state == br.AUTO_WAIT_RELEASE and st.rocker_l1 == 0),
+                "can_load": self.running and st.can_load(now),
+                "can_fire": self.running and st.can_fire(now),
                 "loading": bool(bs is not None and bs.auto_state in LOADING_STATES),
                 "link": {"tx": self.tx_count, "tx_short": self.tx_short,
                          "rx_status": self.rx_status, "garbage": self.garbage,
