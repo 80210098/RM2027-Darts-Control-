@@ -106,6 +106,11 @@ CANInstance *CANRegister(CAN_Init_Config_s *config)
 /* 如果让CANinstance保存txbuff,会增加一次复制的开销 */
 uint8_t CANTransmit(CANInstance *_instance, float timeout)
 {
+    return CANTransmitChecked(_instance, timeout, NULL);
+}
+
+uint8_t CANTransmitChecked(CANInstance *_instance, float timeout, void (*before_send)(CANInstance *))
+{
     static uint32_t busy_count;
     static volatile float wait_time __attribute__((unused)); // for cancel warning
     float dwt_start = DWT_GetTimeline_ms();
@@ -121,7 +126,15 @@ uint8_t CANTransmit(CANInstance *_instance, float timeout)
     }
     wait_time = DWT_GetTimeline_ms() - dwt_start;
     // tx_mailbox会保存实际填入了这一帧消息的邮箱,但是知道是哪个邮箱发的似乎也没啥用
-    if (HAL_CAN_AddTxMessage(_instance->can_handle, &_instance->txconf, _instance->tx_buff, &_instance->tx_mailbox))
+    uint32_t irq_state = __get_PRIMASK();
+    if (before_send) {
+        __disable_irq();
+        before_send(_instance);
+    }
+    HAL_StatusTypeDef result = HAL_CAN_AddTxMessage(_instance->can_handle, &_instance->txconf,
+                                                   _instance->tx_buff, &_instance->tx_mailbox);
+    if (before_send) __set_PRIMASK(irq_state);
+    if (result != HAL_OK)
     {
         LOGWARNING("[bsp_can] CAN bus BUS! cnt:%lu Current instance tx_id:[0x%x]", busy_count, _instance->txconf.StdId);
         busy_count++;

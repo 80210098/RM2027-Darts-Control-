@@ -11,6 +11,7 @@ static uint8_t idx = 0; // register idx,是该文件的全局电机索引,在注
 /* DJI电机的实例,此处仅保存指针,内存的分配将通过电机实例初始化时通过malloc()进行 */
 static DJIMotorInstance *dji_motor_instance[DJI_MOTOR_CNT] = {NULL}; // 会在control任务中遍历该指针数组进行pid计算
 volatile DJIMotorDebug g_dji_motor_debug[DJI_MOTOR_CNT];
+volatile DJICanTxDebug g_dji_can_tx[6];
 extern float DM_4310_speed_target;
 float speed =-1.0;
 float kp_t=1.0;
@@ -412,6 +413,10 @@ static uint8_t MotorCommandReady(DJIMotorInstance *motor)
     if (!peer) return motor->trajectory.peer == NULL;
     // 两台共用一帧 CAN。即使在第一台 PID 算完后才重连，也不能单发另一台。
     return motor->trajectory.peer == peer && peer->trajectory.peer == motor &&
+           peer->running_trajectory.peer == motor &&
+           cmd->outer_loop == motor->motor_settings.outer_loop_type &&
+           peer->running_trajectory.outer_loop == peer->motor_settings.outer_loop_type &&
+           cmd->issued_ms == peer->running_trajectory.issued_ms &&
            ReferenceReady(peer) && cmd->epoch == motor->feedback_epoch &&
            peer->running_trajectory.epoch == peer->feedback_epoch &&
            HAL_GetTick() - cmd->issued_ms <= motor->command_timeout_ms;
@@ -461,18 +466,24 @@ int IfCANTransmit;
 uint8_t group, num,ys; // 电机组号和组内编号
 float motorset[4];float pid_measure, pid_ref;             // 电机PID测量值和设定值
 
-static void FinalizeTrajectories(void)
+static uint8_t FrameReady(DJIMotorInstance *motor)
 {
-    uint32_t irq_state = __get_PRIMASK();
-    __disable_irq();
+    const DJIMotorInstance *peer = motor->running_trajectory.peer;
+    return motor->frame_ready && (!peer || peer->frame_ready) && MotorCommandReady(motor);
+}
+
+// 邮箱可用后再检查，覆盖 PID 计算及等待邮箱期间的重连、超时和停机。
+static void FinalizeTrajectories(CANInstance *sender)
+{
     uint32_t now = HAL_GetTick();
     for (size_t i = 0; i < idx; ++i) {
         DJIMotorInstance *motor = dji_motor_instance[i];
         const DJIMotorTrajectory *cmd = &motor->running_trajectory;
-        if (!cmd->peer) continue;
-        uint8_t *slot = sender_assignment[motor->sender_group].tx_buff + 2 * motor->message_num;
-        uint8_t ready = MotorCommandReady(motor);
+        if (&sender_assignment[motor->sender_group] != sender) continue;
+        uint8_t *slot = sender->tx_buff + 2 * motor->message_num;
+        uint8_t ready = FrameReady(motor);
         if (!ready) memset(slot, 0, 2u);
+        if (!cmd->peer) continue;
         if (motor->brake_saturated) motor->brake_saturation_ms += now - motor->brake_updated_ms;
         motor->brake_updated_ms = now;
         int16_t current = (int16_t)((uint16_t)slot[0] << 8 | slot[1]);
@@ -480,7 +491,6 @@ static void FinalizeTrajectories(void)
             fabsf((float)current) >= motor->motor_settings.current_command_limit &&
             current * motor->motor_controller.speed_PID.Measure < 0;
     }
-    __set_PRIMASK(irq_state);
 }
 
 // 仅复制数据供 Ozone 读取，不反向写入电机、PID 或 CAN 缓冲区。
@@ -489,7 +499,7 @@ static void UpdateMotorDebug(void)
     for (size_t i = 0; i < idx; ++i) {
         DJIMotorInstance *motor = dji_motor_instance[i];
         volatile DJIMotorDebug *debug = &g_dji_motor_debug[i];
-        uint8_t ready = MotorCommandReady(motor);
+        uint8_t ready = FrameReady(motor);
         const DJIMotorTrajectory *cmd = &motor->running_trajectory;
         const uint8_t *frame = sender_assignment[motor->sender_group].tx_buff;
         uint8_t offset = 2u * motor->message_num;
@@ -503,6 +513,8 @@ static void UpdateMotorDebug(void)
         debug->speed_ref_dps = ready ? motor->motor_controller.speed_PID.Ref : 0.0f;
         debug->speed_dps = motor->measure.speed_aps;
         debug->speed_pid_output = ready ? motor->motor_controller.speed_PID.Output : 0.0f;
+        debug->speed_integral = motor->motor_controller.speed_PID.Iout;
+        debug->last_feedback_ms = motor->last_feedback_ms;
         debug->current_ff_raw =
             (motor->motor_settings.feedforward_flag & CURRENT_FEEDFORWARD) ?
             (cmd->peer ? cmd->current_ff : *motor->motor_controller.current_feedforward_ptr) : 0.0f;
@@ -528,6 +540,7 @@ void DJIMotorControl()
     __disable_irq();
     for (size_t i = 0; i < idx; ++i) {
         motor = dji_motor_instance[i];
+        motor->frame_ready = 0;
         if (motor->trajectory.peer) motor->running_trajectory = motor->trajectory;
         else motor->running_trajectory.peer = NULL;
     }
@@ -556,8 +569,8 @@ void DJIMotorControl()
         motor->control_active = 1;
         pid_ref          = motor_controller->pid_ref; // 保存设定值,防止motor_controller->pid_ref在计算过程中被修改
         if (cmd->peer) {
-            pid_ref = cmd->target_deg;
-            motor_controller->angle_PID.MaxOut = cmd->correction_limit_dps;
+            pid_ref = cmd->reference;
+            if (cmd->outer_loop == ANGLE_LOOP) motor_controller->angle_PID.MaxOut = cmd->correction_limit_dps;
         }
         // pid_ref会顺次通过被启用的闭环充当数据的载体
         // 计算位置环,只有启用位置环且外层闭环为位置时会计算速度环输出
@@ -601,12 +614,14 @@ void DJIMotorControl()
             pid_ref *= -1;
         // 获取最终输出
         pid_ref_text=pid_ref;
+        motor->frame_ready = isfinite(pid_ref) && MotorCommandReady(motor);
+        if (!motor->frame_ready) pid_ref = 0.0f;
         if (motor_setting->current_command_limit > 0.0f) {
             LIMIT_MIN_MAX(pid_ref, -motor_setting->current_command_limit, motor_setting->current_command_limit);
         }
         if(pid_ref>16384)       pid_ref=16384;
         else if(pid_ref<-16384) pid_ref=-16384;
-        set = isfinite(pid_ref) ? (int16_t)pid_ref : 0;
+        set = (int16_t)pid_ref;
 #ifdef SAMPLING
         set = (int16_t)motor_controller->pid_ref;
 #endif
@@ -628,9 +643,6 @@ void DJIMotorControl()
             
         }
 #endif
-        // PID 计算期间也可能被反馈 ISR 或执行任务打断；打包前再次拒绝旧参考。
-        if (!MotorCommandReady(motor))
-            memset(sender_assignment[group].tx_buff + 2 * num, 0, 2u); // 每台电机仅占两个字节
     }
     
 #if defined(ONE_BOARD) || defined(CHASSIS_BOARD)
@@ -646,28 +658,20 @@ int index = 0;
     }
 #endif
 
-    FinalizeTrajectories();
-    UpdateMotorDebug();
-
-#if defined(CHASSIS_BOARD)
-
-    for (size_t i = 0; i < 6; ++i) {   //其他大疆电机发送
-        if (sender_enable_flag[i]) {
-            uint8_t queued = CANTransmit(&sender_assignment[i], 1);
-            DJIPIDCaptureSent(i, sender_assignment[i].tx_buff, queued);
-        }
-    }
-    
-#endif
-#if defined(ONE_BOARD) || defined(GIMBAL_BOARD)
-    // 遍历flag,检查是否要发送这一帧报文
     for (size_t i = 0; i < 6; ++i) {
-        if (sender_enable_flag[i]) {
-            // TODO:测试调试
-                
-            uint8_t queued = CANTransmit(&sender_assignment[i], 1);
-            DJIPIDCaptureSent(i, sender_assignment[i].tx_buff, queued);
+        if (!sender_enable_flag[i]) continue;
+        uint8_t queued = CANTransmitChecked(&sender_assignment[i], 1, FinalizeTrajectories);
+        volatile DJICanTxDebug *stats = &g_dji_can_tx[i];
+        if (queued) {
+            ++stats->success_count;
+            stats->consecutive_fail = 0;
+            stats->last_success_ms = HAL_GetTick();
+        } else {
+            ++stats->fail_count;
+            ++stats->consecutive_fail;
+            stats->last_fail_ms = HAL_GetTick();
         }
+        DJIPIDCaptureSent(i, sender_assignment[i].tx_buff, queued);
     }
-#endif
+    UpdateMotorDebug();
 }

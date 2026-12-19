@@ -58,7 +58,8 @@ typedef struct {
     struct DJIMotorInstance *peer;
     uint32_t epoch;
     uint32_t issued_ms;
-    float target_deg;
+    Closeloop_Type_e outer_loop;
+    float reference; // 角度环用逻辑转子度，直接速度环用逻辑转子度/秒
     float angle_deg;
     float correction_limit_dps;
     float speed_ff_dps;
@@ -96,6 +97,7 @@ typedef struct DJIMotorInstance
     uint32_t last_command_ms;
     uint32_t command_feedback_epoch; // 指令所依据的反馈周期；重连后旧参考不能恢复输出
     uint8_t control_active;
+    uint8_t frame_ready; // 本轮 PID 完成且电流有限，双机须同时满足
     uint8_t check_half_turn; // 启用高速多圈位置连续性校验
     float last_raw_speed_dps;
     volatile uint8_t encoder_ambiguous;
@@ -125,11 +127,22 @@ typedef struct
     float speed_ref_dps;       // 速度 PID 的参考，含反装方向；未执行控制时为 0
     float speed_dps;           // 实际转子速度，含原始方向
     float speed_pid_output;    // 速度 PID 输出；未执行控制时为 0
+    float speed_integral;
+    uint32_t last_feedback_ms;
     float current_ff_raw;      // 当前电流前馈
     int16_t current_feedback_raw;
     int16_t current_command_raw; // 最终打包的指令；不是实际送达/执行的证明
 } DJIMotorDebug;
 extern volatile DJIMotorDebug g_dji_motor_debug[DJI_MOTOR_CNT];
+
+typedef struct {
+    uint32_t success_count; // HAL 接受入邮箱的次数
+    uint32_t fail_count;
+    uint32_t consecutive_fail;
+    uint32_t last_success_ms;
+    uint32_t last_fail_ms;
+} DJICanTxDebug;
+extern volatile DJICanTxDebug g_dji_can_tx[6]; // CAN1 的 0x200 使用下标 1
 
 uint8_t DJIMotorFeedbackReady(DJIMotorInstance *motor);
 

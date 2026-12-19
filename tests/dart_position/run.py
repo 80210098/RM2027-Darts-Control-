@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Integrated command/launch/auto/yaw/DJI/PID regression, both firmware modes."""
 import os
+import shutil
 import re
 import sys
 from pathlib import Path
@@ -8,15 +9,16 @@ import subprocess
 import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 STUBS = {
-    # This regression exercises control; target-only passive capture is not under test.
-    'dji_pid_capture_stub.c': '''#include "dji_motor.h"
-void DJIPIDCaptureBegin(DJIMotorInstance *motor, uint8_t ready)
-{ (void)motor; (void)ready; }
-void DJIPIDCaptureReference(DJIMotorInstance *motor, float reference, float measure)
-{ (void)motor; (void)reference; (void)measure; }
-void DJIPIDCaptureSent(uint8_t group, const uint8_t *frame, uint8_t queued)
-{ (void)group; (void)frame; (void)queued; }
-''',
+    'tim.h': """#pragma once
+#include <stdint.h>
+typedef struct {uint32_t pulse;} TIM_HandleTypeDef;
+extern TIM_HandleTypeDef htim1;
+#define HAL_OK 0
+#define TIM_CHANNEL_1 0u
+#define __HAL_TIM_SET_COMPARE(h, c, v) ((h)->pulse = (v))
+int HAL_TIM_PWM_Start(TIM_HandleTypeDef *, uint32_t);
+int HAL_TIM_PWM_Stop(TIM_HandleTypeDef *, uint32_t);
+""",
     'main.h': '''#pragma once
 #include <stdint.h>
 uint32_t HAL_GetTick(void);
@@ -45,6 +47,7 @@ extern CAN_HandleTypeDef hcan1, hcan2;
 #include "main.h"
 typedef struct {
  struct { int16_t rocker_l1, rocker_r1, rocker_l_, rocker_r_, dial; uint8_t switch_right, switch_left; } rc;
+ uint32_t received_ms, session_id;
 } RC_ctrl_t;
 #define TEMP 0
 #define switch_is_up(x) ((x) == 1)
@@ -64,23 +67,26 @@ with tempfile.TemporaryDirectory(prefix='dart-integration-') as tmp:
                 ROOT/'modules/motor', ROOT/'modules/motor/DJImotor', ROOT/'modules/daemon',
                 ROOT/'modules/message_center', ROOT/'bsp/can', ROOT/'modules/dart_vision']
     sources = [ROOT/'tests/dart_position/test.c'] + [ROOT/'application/dart'/f'{x}.c'
-        for x in ['dart_cmd', 'dart_launch', 'dart_auto', 'dart_yaw']]
+        for x in ['dart_cmd', 'dart_launch', 'dart_auto', 'dart_yaw', 'dart_servo', 'dart_diagnostics']]
     sources += [ROOT/'modules/motor/DJImotor/dji_motor.c', ROOT/'modules/algorithm/controller.c']
-    sources += [tmp/'dji_pid_capture_stub.c', ROOT/'modules/dart_vision/dart_vision.c']
+    sources += [ROOT/'modules/motor/DJImotor/dji_pid_capture.c', ROOT/'modules/dart_vision/dart_vision.c']
     cmd = [os.environ.get('CC', 'cc'), '-std=gnu17', '-Wall', '-Wextra', '-Werror',
            '-Wno-unused-variable', '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
-           '-include', str(tmp/'user_lib.h')]
+           '-DDART_PID_CAPTURE_ENABLE=0', '-include', str(tmp/'user_lib.h')]
     if sys.platform == 'darwin':
         cmd += ['-Wl,-no_fixup_chains']
     cmd += [f'-I{p}' for p in includes]
-    config = (ROOT/'application/robot_def.h').read_text()
+    shutil.copytree(ROOT / "application/config", tmp / "config")
+    shutil.copyfile(ROOT / "application/robot_def.h", tmp / "robot_def.h")
+    parameter_file = tmp / "config/dart_motor_config.h"
+    config = parameter_file.read_text()
     for mode, step in ((1, None), (0, None), (0, '0.25f'), (0, '2.0f')):
         variant = config
         if step is not None:
             variant, count = re.subn(r'^#define DART_MOTOR_3_STEP_MM [^\n]*',
                                     f'#define DART_MOTOR_3_STEP_MM {step}', variant, flags=re.M)
             assert count == 1
-        (tmp/'robot_def.h').write_text(variant)
+        parameter_file.write_text(variant)
         exe = tmp/f'test-mode-{mode}-step-{step or "default"}'
         subprocess.run(cmd + [f'-DDART_CONTROL_MODE={mode}']
                        + [str(p) for p in sources]

@@ -28,6 +28,8 @@ typedef enum {
     DART_AUTO_FAULT_SYNC,     // 保留旧故障编号，已停用双机进度差停机
     DART_AUTO_FAULT_MOTION_TIMEOUT,
     DART_AUTO_FAULT_SCHEDULER_GAP,
+    DART_AUTO_FAULT_RECOVERY_REQUIRED,
+    DART_AUTO_FAULT_OUTPUT,
 } DartAutoFault;
 
 typedef enum {
@@ -39,6 +41,8 @@ typedef enum {
     DART_STOP_FEEDBACK,
     DART_STOP_AUTO_FAULT,
     DART_STOP_OUTPUT,
+    DART_STOP_CAN_TX,
+    DART_STOP_TASK_GAP,
 } DartStopReason;
 
 // 一轮内锁存，停机、掉线后仍可读，下一轮 PREPARE 清零。
@@ -114,6 +118,7 @@ typedef struct {
     uint32_t stable_elapsed_ms;
     uint8_t progress_percent; // 阶段标记，不代表实际机械行程百分比
     uint8_t release_started;
+    uint8_t recovery_required; // 仅在停机、人工复位并确认零位后解除
     uint32_t completed_cycles;
     float home_angle_deg[2]; // 本次启动锁定的逻辑角度；循环中不随回程误差漂移
     float load_target_deg[2];
@@ -140,6 +145,8 @@ void DartAutoUpdate(uint8_t enabled, uint32_t cycle_id,
                     DartAutoOutput *output);
 // 立即终止内部流程并消耗当前 cycle；实际硬件停机仍由调用方负责。
 void DartAutoAbort(void);
+void DartAutoConfirmHome(void);
+void DartAutoFailOutput(uint32_t now_ms, DartAutoOutput *output);
 void DartAutoRecordStop(DartStopReason reason, uint32_t now_ms);
 
 #endif

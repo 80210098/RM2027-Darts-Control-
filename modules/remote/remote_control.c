@@ -12,6 +12,7 @@
 static RC_ctrl_t rc_ctrl[2];     //[0]:当前数据TEMP,[1]:上一次的数据LAST.用于按键持续按下和切换的判断
 static uint8_t rc_init_flag = 0; // 遥控器初始化标志位
 static uint8_t rc_frame_valid; // 只在通过完整帧校验后置位
+static uint32_t rc_session;
 
 // 遥控器拥有的串口实例,因为遥控器是单例,所以这里只有一个,就不封装了
 static USARTInstance *rc_usart_instance;
@@ -125,7 +126,10 @@ static void RemoteControlRxCallback()
         memset(&rc_ctrl[TEMP], 0, sizeof(rc_ctrl[TEMP]));
         return;
     }
+    if (!RemoteControlIsOnline()) ++rc_session;
     sbus_to_rc(rc_usart_instance->recv_buff);
+    rc_ctrl[TEMP].received_ms = HAL_GetTick();
+    rc_ctrl[TEMP].session_id = rc_session;
     rc_frame_valid = 1;
     DaemonReload(rc_daemon_instance); // 只有完整、合法报文才能延续在线状态
 }
@@ -144,11 +148,13 @@ static void RCLostCallback(void *id)
         __set_PRIMASK(irq_state);
         return;
     }
+    uint8_t was_valid = rc_frame_valid;
     rc_frame_valid = 0;
     memset(rc_ctrl, 0, sizeof(rc_ctrl)); // 清空遥控器数据
     __set_PRIMASK(irq_state);
-    USARTServiceInit(rc_usart_instance); // 尝试重新启动接收
-    LOGWARNING("[rc] remote control lost");
+    if (rc_usart_instance->usart_handle->RxState == HAL_UART_STATE_READY)
+        USARTServiceInit(rc_usart_instance);
+    if (was_valid) LOGWARNING("[rc] remote control lost");
 }
 
 RC_ctrl_t *RemoteControlInit(UART_HandleTypeDef *rc_usart_handle)
@@ -176,7 +182,8 @@ RC_ctrl_t *RemoteControlInit(UART_HandleTypeDef *rc_usart_handle)
 uint8_t RemoteControlIsOnline()
 {
     if (rc_init_flag && rc_frame_valid)
-        return DaemonIsOnline(rc_daemon_instance);
+        return DaemonIsOnline(rc_daemon_instance) &&
+               HAL_GetTick() - rc_ctrl[TEMP].received_ms < RC_OFFLINE_TIMEOUT_MS;
     return 0;
 }
 

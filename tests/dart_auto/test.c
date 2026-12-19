@@ -143,7 +143,7 @@ static void TestCycles(uint32_t start)
     assert(output.motor_target_deg[0] == 40 && dart_auto.load_target_deg[0] == 40 - 52125);
     assert(!dart_auto.release_started && dart_auto.cycle_id == 1);
     AdvanceTo(DART_AUTO_WAIT_RELEASE);
-    Tick(defaults.stage_timeout_ms + 1);
+    FollowFor(defaults.stage_timeout_ms + 1);
     assert(dart_auto.state == DART_AUTO_WAIT_RELEASE && !dart_auto.release_started);
     ++feedback.manual_release_id; FollowFor(1); FollowFor(defaults.release_ms);
     assert(dart_auto.completed_cycles == 2 && dart_auto.state == DART_AUTO_PREPARE);
@@ -265,6 +265,29 @@ static void TestCockAndReturn(void)
 
 static void TestStopsAndFaults(void)
 {
+    Reset(0); WaitRelease();
+    DartAutoUpdate(0, cycle, NULL, ++now, &output);
+    ++cycle; Tick(1);
+    assert(!output.enable && dart_auto.recovery_required && !dart_auto.release_started);
+    assert(dart_auto.fault == DART_AUTO_FAULT_RECOVERY_REQUIRED);
+
+    Reset(0); Load(); FollowFor(2450);
+    float original_home = dart_auto.home_angle_deg[0];
+    float original_goal = dart_auto.load_target_deg[0];
+    DartAutoUpdate(0, cycle, NULL, ++now, &output);
+    ++cycle; Tick(1);
+    assert(!output.enable && dart_auto.recovery_required);
+    assert(dart_auto.home_angle_deg[0] == original_home && dart_auto.load_target_deg[0] == original_goal);
+
+    for (DartAutoState state = DART_AUTO_PREPARE; state <= DART_AUTO_RELEASE; ++state) {
+        Reset(UINT32_MAX - 10); Start();
+        if (state == DART_AUTO_RELEASE) {
+            AdvanceTo(DART_AUTO_WAIT_RELEASE); ++feedback.manual_release_id; FollowFor(1);
+        } else AdvanceTo(state);
+        ++feedback.manual_release_id;
+        Tick(DART_COMMAND_TIMEOUT_MS + 1);
+        assert(!output.enable && dart_auto.fault == DART_AUTO_FAULT_SCHEDULER_GAP);
+    }
     for (DartAutoState state = DART_AUTO_PREPARE; state <= DART_AUTO_RELEASE; ++state) {
         for (unsigned disconnect = 0; disconnect < 2; ++disconnect) {
             Reset(0); Start();

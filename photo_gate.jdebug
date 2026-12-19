@@ -7,6 +7,11 @@ void OnProjectLoad(void) {
   File.Open("$(ProjectDir)/build/basic_framework.elf");
   Window.Show("Watched Data 1");
 
+  Window.Add("Watched Data 1", "firmware_control_mode");
+  Window.Add("Watched Data 1", "firmware_build_version");
+  Window.Add("Watched Data 1", "firmware_build_time");
+  Window.Add("Watched Data 1", "firmware_pid_capture");
+
   // CAN1 M3508 IDs 1 and 2: estimated gearbox-output torque in N*m.
   // Assume C620 feedback uses the command scale (20 A / 16384); M3508 Kt is 0.3 N*m/A.
   Window.Add("Watched Data 1", "g_dji_motor_debug[0].current_feedback_raw * (20.0 / 16384.0) * 0.3");
@@ -75,6 +80,12 @@ void OnProjectLoad(void) {
   Edit.RefreshRate("dart_launch_state.motor_3_step_active", 5);
   Window.Add("Watched Data 1", "dart_launch_state.motor_3_step_armed");
   Edit.RefreshRate("dart_launch_state.motor_3_step_armed", 5);
+  Window.Add("Watched Data 1", "dart_launch_state.motor_3_limit_active");
+  Edit.RefreshRate("dart_launch_state.motor_3_limit_active", 5);
+  Window.Add("Watched Data 1", "dart_launch_state.motor_3_blocked_steps");
+  Edit.RefreshRate("dart_launch_state.motor_3_blocked_steps", 5);
+  Window.Add("Watched Data 1", "dart_launch_state.output_fault");
+  Edit.RefreshRate("dart_launch_state.output_fault", 5);
   Window.Add("Watched Data 1", "dart_launch_state.zero_valid_mask");
   Edit.RefreshRate("dart_launch_state.zero_valid_mask", 5);
   Window.Add("Watched Data 1", "dart_launch_state.reference_lost_mask");
@@ -83,6 +94,16 @@ void OnProjectLoad(void) {
   Edit.RefreshRate("dart_auto.state", 5);
   Window.Add("Watched Data 1", "dart_auto.fault");
   Edit.RefreshRate("dart_auto.fault", 5);
+  Window.Add("Watched Data 1", "dart_auto.recovery_required");
+  Edit.RefreshRate("dart_auto.recovery_required", 5);
+  Window.Add("Watched Data 1", "g_dji_can_tx[1]");
+  Edit.RefreshRate("g_dji_can_tx[1]", 5);
+  Window.Add("Watched Data 1", "dart_fault_snapshot");
+  Edit.RefreshRate("dart_fault_snapshot", 2);
+  Window.Add("Watched Data 1", "dart_trace.frozen");
+  Edit.RefreshRate("dart_trace.frozen", 2);
+  Window.Add("Watched Data 1", "dart_stack_free_bytes");
+  Edit.RefreshRate("dart_stack_free_bytes", 1);
   Window.Add("Watched Data 1", "dart_auto.last_move_ms");
   Edit.RefreshRate("dart_auto.last_move_ms", 5);
   Window.Add("Watched Data 1", "dart_auto.last_return_ms");
@@ -108,6 +129,10 @@ void ExportPIDCapture(void) {
   int refsize;
   if (Debug.IsHalted() != 1) {
     Util.Log("Export refused: stop the motor, then halt the CPU first.");
+    return;
+  }
+  if (Elf.GetExprValue("firmware_pid_capture") != 1) {
+    Util.Log("Enable DART_PID_CAPTURE_ENABLE=1 and load the matching ELF first.");
     return;
   }
   if (Elf.GetExprValue("g_pid_capture.state") != 2 ||

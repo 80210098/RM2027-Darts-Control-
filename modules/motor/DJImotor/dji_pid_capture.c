@@ -1,4 +1,5 @@
 #include "dji_pid_capture.h"
+#if DART_PID_CAPTURE_ENABLE
 #include <stddef.h>
 
 _Static_assert(sizeof(DJIPIDSample) == 8, "Capture record layout changed");
@@ -167,3 +168,4 @@ void DJIPIDCaptureSent(uint8_t sender_group, const uint8_t *frame, uint8_t queue
         g_pid_capture_reference.state = 2u;
     }
 }
+#endif

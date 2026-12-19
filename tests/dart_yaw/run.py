@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise real yaw source with fake motor/platform I/O, both directions and limit types."""
 import os
+import shutil
 from pathlib import Path
 import re
 import subprocess
@@ -25,7 +26,10 @@ with tempfile.TemporaryDirectory(prefix="dart-yaw-") as folder:
     tmp = Path(folder)
     for name, source in STUBS.items():
         (tmp / name).write_text(source)
-    config = (ROOT / "application/robot_def.h").read_text()
+    shutil.copytree(ROOT / "application/config", tmp / "config")
+    shutil.copyfile(ROOT / "application/robot_def.h", tmp / "robot_def.h")
+    parameter_file = tmp / "config/dart_yaw_config.h"
+    config = parameter_file.read_text()
     includes = [tmp, ROOT / "application/dart", ROOT / "modules/motor/DJImotor",
                 ROOT / "modules/motor", ROOT / "modules/algorithm",
                 ROOT / "modules/daemon", ROOT / "bsp/can"]
@@ -43,7 +47,7 @@ with tempfile.TemporaryDirectory(prefix="dart-yaw-") as folder:
                 source, count = re.subn(rf"^#define\s+{key}\s+[^\n]*", f"#define {key} {value}", source, flags=re.M)
                 if count != 1:
                     raise RuntimeError(f"Expected one {key} configuration definition")
-            (tmp / "robot_def.h").write_text(source)
+            parameter_file.write_text(source)
             exe = tmp / f"yaw-{reverse}-{travel_limit}"
             build = cmd + [str(ROOT / "application/dart/dart_yaw.c"), str(ROOT / "tests/dart_yaw/test.c"), "-lm", "-o", str(exe)]
             subprocess.run(build, check=True)

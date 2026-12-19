@@ -3,6 +3,8 @@
 #include "dji_motor.h"
 #include "robot_def.h"
 
+#if DART_PID_CAPTURE_ENABLE
+
 /* Little-endian binary format, exported as one block from Ozone. */
 typedef struct {
     uint16_t time_us_low; /* low 16 bits of actual relative MCU microseconds */
@@ -39,4 +41,12 @@ extern volatile DJIPIDReferenceCapture g_pid_capture_reference;
 void DJIPIDCaptureBegin(DJIMotorInstance *motor, uint8_t ready);
 void DJIPIDCaptureSent(uint8_t sender_group, const uint8_t *frame, uint8_t queued);
 void DJIPIDCaptureReference(DJIMotorInstance *motor, float reference, float measure);
+#else
+static inline void DJIPIDCaptureBegin(DJIMotorInstance *motor, uint8_t ready)
+{ (void)motor; (void)ready; }
+static inline void DJIPIDCaptureSent(uint8_t group, const uint8_t *frame, uint8_t queued)
+{ (void)group; (void)frame; (void)queued; }
+static inline void DJIPIDCaptureReference(DJIMotorInstance *motor, float reference, float measure)
+{ (void)motor; (void)reference; (void)measure; }
+#endif
 #endif

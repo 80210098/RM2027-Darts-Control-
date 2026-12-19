@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run the production three-servo PWM driver with independent calibration values."""
 import os
+import shutil
 from pathlib import Path
 import re
 import subprocess
@@ -25,7 +26,10 @@ extern TIM_HandleTypeDef htim1, htim8;
 int HAL_TIM_PWM_Start(TIM_HandleTypeDef *, uint32_t);
 int HAL_TIM_PWM_Stop(TIM_HandleTypeDef *, uint32_t);
 ''')
-    source = (ROOT / "application/robot_def.h").read_text()
+    shutil.copytree(ROOT / "application/config", temp / "config")
+    shutil.copyfile(ROOT / "application/robot_def.h", temp / "robot_def.h")
+    parameter_file = temp / "config/dart_servo_config.h"
+    source = parameter_file.read_text()
     for variant in (False, True):
         config = source
         if variant:
@@ -48,7 +52,7 @@ int HAL_TIM_PWM_Stop(TIM_HandleTypeDef *, uint32_t);
             }.items():
                 config, count = re.subn(rf"^#define {name} [^\n]*", f"#define {name} {value}", config, flags=re.M)
                 assert count == 1
-        (temp / "robot_def.h").write_text(config)
+        parameter_file.write_text(config)
         executable = temp / "dart-feed-test"
         subprocess.run([os.environ.get("CC", "cc"), "-std=c17", "-Wall", "-Wextra", "-Werror",
                         "-fsanitize=address,undefined", "-fno-omit-frame-pointer",

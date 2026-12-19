@@ -271,12 +271,47 @@ static void test_protocol_and_auto_single_shot(void)
     assert(dart_auto.state == DART_AUTO_PREPARE);
     assert(out.enable == 1u);
 
+    /* 第二轮在等待释放阶段断联。即使重新 DOWN / UP，也必须保持故障锁定。 */
+    for (unsigned ms = 0; ms < 25000 && dart_auto.state != DART_AUTO_WAIT_RELEASE; ++ms) {
+        ++now_ms;
+        DaemonTask();
+        if (ms % 50 == 0) send_ctrl_frame(seq++, RC_SW_UP, RC_SW_UP, 0, 0);
+        DartCmdTask();
+        assert(SubGetMessage(sub, &cmd) && cmd.enable);
+        DartAutoUpdate(1, cmd.auto_cycle_id, &fb, now_ms, &out);
+        for (unsigned i = 0; i < 2; ++i) fb.motor_angle_deg[i] = out.motor_target_deg[i];
+    }
+    assert(dart_auto.state == DART_AUTO_WAIT_RELEASE);
+    for (unsigned ms = 0; ms <= DART_BT_OFFLINE_TIMEOUT_MS; ++ms) {
+        ++now_ms;
+        DaemonTask();
+        DartCmdTask();
+        assert(SubGetMessage(sub, &cmd));
+        DartAutoUpdate(cmd.enable, cmd.auto_cycle_id, &fb, now_ms, &out);
+    }
+    assert(!cmd.enable && !out.enable && dart_auto.recovery_required);
+    send_ctrl_frame(seq++, RC_SW_DOWN, RC_SW_DOWN, 0, 0);
+    DartCmdTask();
+    assert(SubGetMessage(sub, &cmd) && !cmd.enable && cmd.switch_down);
+    DartAutoUpdate(0, cmd.auto_cycle_id, NULL, now_ms, &out);
+    send_ctrl_frame(seq++, RC_SW_UP, RC_SW_UP, 0, 0);
+    DartCmdTask();
+    assert(SubGetMessage(sub, &cmd) && cmd.enable);
+    DartAutoUpdate(1, cmd.auto_cycle_id, &fb, now_ms, &out);
+    assert(!out.enable && dart_auto.fault == DART_AUTO_FAULT_RECOVERY_REQUIRED);
+
     /* 6. ESTOP 与超时断联立即停机且不打断 BUSY_RX DMA */
     send_ctrl_frame(seq++, RC_SW_DOWN, RC_SW_DOWN, 0, 1u);
+    send_ctrl_frame(seq++, RC_SW_DOWN, RC_SW_DOWN, 0, 0u);
+    send_ctrl_frame(seq++, RC_SW_UP, RC_SW_UP, 0, 0u);
     ++now_ms; DaemonTask(); DartCmdTask();
     assert(!BtRcIsOnline());
     assert(bt_rc.estop_active == 1u);
     assert(bt_rc.safe_armed == 0u);
+
+    send_ctrl_frame(seq++, RC_SW_UP, RC_SW_UP, 0, 0u);
+    DartCmdTask();
+    assert(bt_rc.estop_active && !BtRcIsOnline());
 
     send_ctrl_frame(seq++, RC_SW_DOWN, RC_SW_DOWN, 0, 0u);
     ++now_ms; DaemonTask(); DartCmdTask();
@@ -291,6 +326,42 @@ static void test_protocol_and_auto_single_shot(void)
     huart1.RxState = HAL_UART_STATE_READY;
     advance_ms(2u);
     assert(dma_rx_starts == rx_starts_before_timeout + 1u);
+
+    now_ms = UINT32_MAX - 100u;
+    send_ctrl_frame(seq++, RC_SW_DOWN, RC_SW_DOWN, 0, 0u);
+    DartCmdTask();
+    assert(BtRcIsOnline());
+    send_ctrl_frame(seq++, RC_SW_UP, RC_SW_UP, 0, 0u);
+    now_ms += DART_BT_OFFLINE_TIMEOUT_MS;
+    DartCmdTask(); // 过期的积压帧不能按本次轮询时间续命。
+    assert(!BtRcIsOnline() && !bt_rc.safe_armed);
+    send_ctrl_frame(seq++, RC_SW_UP, RC_SW_UP, 0, 0u);
+    DartCmdTask();
+    assert(!BtRcIsOnline());
+    send_ctrl_frame(seq++, RC_SW_DOWN, RC_SW_DOWN, 0, 0u);
+    DartCmdTask();
+    assert(BtRcIsOnline());
+    now_ms += DART_BT_OFFLINE_TIMEOUT_MS;
+    assert(!BtRcIsOnline());
+
+    BtRcHostFrame split = {.seq = seq++, .type = BT_RC_TYPE_CTRL,
+        .switch_right = RC_SW_DOWN, .switch_left = RC_SW_DOWN};
+    uint8_t packet[BT_RC_HOST_FRAME_SIZE];
+    BtRcEncodeCtrl(&split, packet);
+    feed_uart1_bytes(packet, 8);
+    DartCmdTask();
+    now_ms += DART_BT_OFFLINE_TIMEOUT_MS;
+    feed_uart1_bytes(packet + 8, sizeof(packet) - 8);
+    DartCmdTask();
+    assert(!BtRcIsOnline());
+    send_ctrl_frame(seq++, RC_SW_DOWN, RC_SW_DOWN, 0, 0);
+    send_ctrl_frame(seq++, RC_SW_UP, RC_SW_UP, 0, 0);
+    DartCmdTask();
+    assert(BtRcIsOnline() && SubGetMessage(sub, &cmd) && cmd.switch_down && !cmd.enable);
+    for (unsigned i = 0; i < 20; ++i) send_ctrl_frame(seq++, RC_SW_UP, RC_SW_UP, 0, 0);
+    assert(!BtRcIsOnline());
+    DartCmdTask();
+    assert(!bt_rc.safe_armed && bt_rc.rx_overflow);
 
     /* 7. 导出 C 编码的 PONG 和含自动状态的 STATUS 十六进制供 Python 互通校验。 */
     uint8_t py_pong[BT_RC_BOARD_FRAME_SIZE];

@@ -21,6 +21,26 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # 指定工程名称和语言类型
 project(basic_framework C ASM)
 
+# 默认工程沿用 robot_def.h 和 Ozone 的 basic_framework.elf。
+set(DART_CONTROL_MODE "" CACHE STRING "Empty uses robot_def.h, 0 manual, 1 remote auto, 2 Bluetooth auto")
+set(DART_PID_CAPTURE_ENABLE "" CACHE STRING "Empty uses robot_def.h, 0 normal, 1 PID capture")
+set(FIRMWARE_NAME ${PROJECT_NAME})
+if(NOT "${DART_CONTROL_MODE}" STREQUAL "")
+    if(NOT "${DART_CONTROL_MODE}" MATCHES "^[012]$")
+        message(FATAL_ERROR "DART_CONTROL_MODE must be 0, 1 or 2")
+    endif()
+    set(MODE_NAMES manual remote_auto bluetooth_auto)
+    list(GET MODE_NAMES ${DART_CONTROL_MODE} MODE_NAME)
+    set(FIRMWARE_NAME dart_${MODE_NAME})
+    add_compile_definitions(DART_CONTROL_MODE=${DART_CONTROL_MODE})
+endif()
+if(NOT "${DART_PID_CAPTURE_ENABLE}" STREQUAL "")
+    if(NOT "${DART_PID_CAPTURE_ENABLE}" MATCHES "^[01]$")
+        message(FATAL_ERROR "DART_PID_CAPTURE_ENABLE must be 0 or 1")
+    endif()
+    add_compile_definitions(DART_PID_CAPTURE_ENABLE=${DART_PID_CAPTURE_ENABLE})
+endif()
+
 # 选择构建类型
 set(CMAKE_BUILD_TYPE Debug) # Debug Release RelWithDebInfo MinSizeRel
 
@@ -34,9 +54,9 @@ link_directories(${CMAKE_SOURCE_DIR}/Middlewares/ST/ARM/DSP/Lib)
 add_compile_options(-pipe ${MCU_FLAGS} -Wall -Werror -fmessage-length=0 # basic options
     -ffunction-sections -fdata-sections -fno-common # optimize options
 )
-add_link_options(-pipe ${MCU_FLAGS} -T${LINKER_SCRIPT}  # close RWX warning
+add_link_options(-pipe ${MCU_FLAGS} -T${LINKER_SCRIPT}
     -Wl,--gc-sections -flto -specs=nano.specs -specs=nosys.specs # optimize options
-    -Wl,-Map=${PROJECT_BINARY_DIR}/${PROJECT_NAME}.map -Wl,--cref -Wl,--print-memory-usage # map options
+    -Wl,-Map=${PROJECT_BINARY_DIR}/${FIRMWARE_NAME}.map -Wl,--cref -Wl,--print-memory-usage # map options
 ) # if your executable is too large , try option '-s' to strip symbols
 
 # add_compile_definitions() works for compile stage
@@ -73,7 +93,7 @@ include_sub_directories_recursively(${CMAKE_SOURCE_DIR}/application)
 include_sub_directories_recursively(${CMAKE_SOURCE_DIR}/Inc)
 
 # add source, only surfix .c
-file(GLOB_RECURSE SOURCES
+file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS
     "Drivers/*.c"
     "Src/*.c"
     "Middlewares/*.c"
@@ -114,14 +134,28 @@ else()
 endif()
 
 # build binary and hex file
-set(EXECUTABLE_OUTPUT_PATH ${PROJECT_SOURCE_DIR}/build) # 设置目标路径
 add_executable(${PROJECT_NAME}.elf ${SOURCES} ${ASM_SOURCES} ${LINKER_SCRIPT})
+set_target_properties(${PROJECT_NAME}.elf PROPERTIES
+    OUTPUT_NAME ${FIRMWARE_NAME}.elf
+    LINK_DEPENDS "${LINKER_SCRIPT}")
+add_custom_target(dart_build_info
+    COMMAND ${CMAKE_COMMAND} "-DOUTPUT=${PROJECT_BINARY_DIR}/dart_build.h"
+            -P "${PROJECT_SOURCE_DIR}/cmake/dart_build.cmake"
+    WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}"
+    BYPRODUCTS "${PROJECT_BINARY_DIR}/dart_build.h"
+    VERBATIM)
+add_dependencies(${PROJECT_NAME}.elf dart_build_info)
+target_include_directories(${PROJECT_NAME}.elf PRIVATE ${PROJECT_BINARY_DIR})
+target_link_options(${PROJECT_NAME}.elf PRIVATE
+    -Wl,--undefined=firmware_control_mode -Wl,--undefined=firmware_build_version
+    -Wl,--undefined=firmware_build_time -Wl,--undefined=firmware_pid_capture)
 target_link_libraries(${PROJECT_NAME}.elf CMSISDSP m ${AHRS_LIB}) # link DSP lib and math lib
 
 add_custom_command(
     TARGET ${PROJECT_NAME}.elf POST_BUILD
-    COMMAND ${CMAKE_OBJCOPY} -Oihex $<TARGET_FILE:${PROJECT_NAME}.elf> ${PROJECT_BINARY_DIR}/${PROJECT_NAME}.hex
-    COMMAND ${CMAKE_OBJCOPY} -Obinary $<TARGET_FILE:${PROJECT_NAME}.elf> ${PROJECT_BINARY_DIR}/${PROJECT_NAME}.bin
+    COMMAND ${CMAKE_OBJCOPY} -Oihex $<TARGET_FILE:${PROJECT_NAME}.elf> ${PROJECT_BINARY_DIR}/${FIRMWARE_NAME}.hex
+    COMMAND ${CMAKE_OBJCOPY} -Obinary $<TARGET_FILE:${PROJECT_NAME}.elf> ${PROJECT_BINARY_DIR}/${FIRMWARE_NAME}.bin
     COMMENT "Building hex/bin and reporting executable size"
-    COMMAND ${SIZE} ${PROJECT_NAME}.elf
+    COMMAND ${SIZE} $<TARGET_FILE:${PROJECT_NAME}.elf>
+    VERBATIM
 )

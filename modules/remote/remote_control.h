@@ -113,6 +113,8 @@ typedef struct
 
     uint8_t key_count[3][16];
     uint8_t rc_update_flag;
+    uint32_t received_ms; // 最近有效控制帧的接收时刻（HAL 毫秒）
+    uint32_t session_id;  // 跨过离线间隔后递增，供命令层重置使能沿
 } RC_ctrl_t;
 
 /* ------------------------- Internal Data ----------------------------------- */

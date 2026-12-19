@@ -11,6 +11,7 @@
 #include "motor_task.h"
 #include "dart_cmd.h"
 #include "dart_launch.h"
+#include "dart_diagnostics.h"
 
 //! 任务直接在cubeMX中配置,不再使用这种方式
 __attribute__((noreturn)) void _RobotCMDTask(void *argument)
@@ -39,6 +40,7 @@ __attribute__((noreturn)) void motorControlTask(void *argument)
     static uint32_t motorControl_time;
     for (;;) {
         MotorControlTask();
+        DartDiagnosticsSample();
         motorControl_dt = DWT_GetDeltaT(&motorControl_time);
         osDelay(1);
     }

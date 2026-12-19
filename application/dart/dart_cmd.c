@@ -5,21 +5,28 @@
 #include "robot_def.h"
 #if DART_CTRL_SRC == DART_CTRL_SRC_BLUETOOTH
 #include "bt_rc.h"
-#include "dart_auto.h"
 #endif
+#include "dart_auto.h"
 #include <string.h>
+#include <stdlib.h>
 
 static Publisher_t *dart_cmd_pub;
 static RC_ctrl_t remote_snapshot;
+static uint32_t control_session;
+static volatile uint32_t enable_epoch;
+static uint8_t stick_centered;
+volatile uint32_t dart_last_input_ms;
 #if !DART_REMOTE_CONTROL_MODE
 static uint8_t auto_armed;
+static uint8_t auto_running;
 static uint32_t auto_cycle_id;
 static uint32_t auto_release_id;
 #endif
 static DartLaunch_Ctrl_Cmd_s dart_cmd;
-static uint16_t servo_target_deg = DART_SERVO_INITIAL_ANGLE_DEG;
-static int8_t servo_stick_direction;
 #if DART_REMOTE_CONTROL_MODE
+static uint16_t servo_target_deg = DART_SERVO_INITIAL_ANGLE_DEG;
+static uint8_t manual_armed;
+static uint8_t manual_enabled;
 static uint8_t feed_raised = 1;
 #endif
 
@@ -50,38 +57,63 @@ static float DartMotorStickSpeed(int16_t input, float scale)
         input = -DART_MOTOR_REMOTE_FULL_SCALE;
     return (float)input * scale;
 }
+
+static uint8_t SticksCentered(void)
+{
+    return abs(remote_snapshot.rc.rocker_r1) <= DART_MOTOR_REMOTE_DEADBAND &&
+           abs(remote_snapshot.rc.rocker_r_) <= DART_MOTOR_REMOTE_DEADBAND &&
+           abs(remote_snapshot.rc.rocker_l_) <= DART_MOTOR_3_STEP_CENTER &&
+           abs(remote_snapshot.rc.rocker_l1) <= DART_SERVO_REMOTE_DEADBAND &&
+           abs(remote_snapshot.rc.dial) <= DART_FEED_DIAL_DEADBAND;
+}
+
+static uint8_t ManualEnabled(uint8_t online)
+{
+    if (!online || switch_is_down(remote_snapshot.rc.switch_right)) {
+        manual_enabled = 0;
+        manual_armed = online && SticksCentered();
+        servo_target_deg = DART_SERVO_INITIAL_ANGLE_DEG;
+        return 0;
+    }
+    if (!switch_is_up(remote_snapshot.rc.switch_right) && !switch_is_mid(remote_snapshot.rc.switch_right)) {
+        manual_enabled = manual_armed = 0;
+        return 0;
+    }
+    if (!manual_enabled) {
+        manual_enabled = manual_armed && SticksCentered();
+        manual_armed = 0;
+    }
+    return manual_enabled;
+}
 #endif
 
-static void DartServoApplyStickStep(int16_t input)
+// 拨杆切档、掉线、提前拨住均不能代替一次真实的回中。
+static int8_t ServoStickEdge(int16_t input)
 {
-    int8_t direction = 0;
-    if (input > DART_SERVO_REMOTE_DEADBAND)
-        direction = 1;
-    else if (input < -DART_SERVO_REMOTE_DEADBAND)
-        direction = -1;
-
-    // 每次从死区进入一个方向只切换一次；回中后才能触发下一次切换。
-    // 正向（向上 / 蓝牙按 2）选释放端点，负向（向下）选扣住端点。
-    if (direction != 0 && direction != servo_stick_direction)
-    {
-        if (direction > 0)
-            servo_target_deg = DART_SERVO_FIRE_ANGLE_DEG;
-        else
-            servo_target_deg = DART_SERVO_READY_ANGLE_DEG;
+    if (abs(input) <= DART_SERVO_REMOTE_DEADBAND) {
+        stick_centered = 1;
+        return 0;
     }
-    servo_stick_direction = direction;
+    if (!stick_centered) return 0;
+    stick_centered = 0;
+    return input > 0 ? 1 : -1;
 }
 
 void DartCmdInit(void)
 {
-    servo_target_deg = DART_SERVO_INITIAL_ANGLE_DEG;
-    servo_stick_direction = 0;
+    control_session = 0;
+    enable_epoch = 0;
+    stick_centered = 0;
+    dart_last_input_ms = 0;
 #if DART_REMOTE_CONTROL_MODE
     feed_raised = 1;
+    servo_target_deg = DART_SERVO_INITIAL_ANGLE_DEG;
+    manual_enabled = manual_armed = 0;
 #endif
     memset(&dart_cmd, 0, sizeof(dart_cmd));
 #if !DART_REMOTE_CONTROL_MODE
     auto_armed = 0;
+    auto_running = 0;
     auto_cycle_id = 0;
     auto_release_id = 0;
 #endif
@@ -102,6 +134,11 @@ uint8_t DartControlSourceIsOnline(void)
 #endif
 }
 
+uint32_t DartCmdEnableEpoch(void)
+{
+    return enable_epoch;
+}
+
 void DartCmdReturnHome(DartLaunch_Ctrl_Cmd_s *cmd)
 {
     cmd->enable = DART_LAUNCH_ENABLED;
@@ -117,6 +154,8 @@ void DartCmdReturnHome(DartLaunch_Ctrl_Cmd_s *cmd)
     cmd->yaw_target_deg = 0.0f;
     cmd->yaw_rate_dps = 0.0f;
     cmd->yaw_vision = 0;
+    cmd->switch_down = 0;
+    cmd->enable_epoch = enable_epoch;
     cmd->issued_ms = HAL_GetTick();
 }
 
@@ -130,13 +169,26 @@ void DartCmdTask(void)
 #else
     uint8_t online = RemoteControlGetSnapshot(&remote_snapshot);
 #endif
+    Dart_Launch_State_e previous_enable = dart_cmd.enable;
+    uint8_t previous_down = dart_cmd.switch_down;
     memset(&dart_cmd, 0, sizeof(dart_cmd));
     dart_cmd.issued_ms = HAL_GetTick();
-    dart_cmd.servo_angle_deg = servo_target_deg;
+    if (online) {
+        dart_last_input_ms = remote_snapshot.received_ms;
+        dart_cmd.switch_down = switch_is_down(remote_snapshot.rc.switch_right);
+        if (control_session != remote_snapshot.session_id) {
+            control_session = remote_snapshot.session_id;
+            stick_centered = 0;
+#if DART_REMOTE_CONTROL_MODE
+            manual_enabled = manual_armed = 0;
+#else
+            auto_armed = auto_running = 0;
+#endif
+        }
+    }
 #if DART_REMOTE_CONTROL_MODE
     dart_cmd.motion_mode = DART_REMOTE_SPEED;
-    if (online && (switch_is_up(remote_snapshot.rc.switch_right) ||
-                   switch_is_mid(remote_snapshot.rc.switch_right)))
+    if (ManualEnabled(online))
     {
         dart_cmd.enable = DART_LAUNCH_ENABLED;
         dart_cmd.motor_12_speed = DartMotorStickSpeed(remote_snapshot.rc.rocker_r1, DART_REMOTE_SPEED_SCALE);
@@ -159,56 +211,50 @@ void DartCmdTask(void)
         if (!dart_cmd.yaw_vision)
             dart_cmd.yaw_rate_dps = -DartMotorStickSpeed(remote_snapshot.rc.rocker_r_,
                                    DART_YAW_MAX_RATE_DPS / DART_MOTOR_REMOTE_FULL_SCALE);
-        // 左三档开关上：允许左摇杆上下选两个端点；中：保持；下：关闭 PWM。
-        if (switch_is_up(remote_snapshot.rc.switch_left))
-        {
-            DartServoApplyStickStep(remote_snapshot.rc.rocker_l1);
-            dart_cmd.servo_angle_deg = servo_target_deg;
-            dart_cmd.servo_enable = 1;
+        if (switch_is_up(remote_snapshot.rc.switch_left)) {
+            int8_t edge = ServoStickEdge(remote_snapshot.rc.rocker_l1);
+            if (edge > 0) servo_target_deg = DART_SERVO_FIRE_ANGLE_DEG;
+            if (edge < 0) servo_target_deg = DART_SERVO_READY_ANGLE_DEG;
+        } else {
+            stick_centered = 0;
         }
-        else if (switch_is_mid(remote_snapshot.rc.switch_left))
-        {
-            servo_stick_direction = 0;
-            dart_cmd.servo_enable = 1;
-        }
-        else
-            servo_stick_direction = 0;
-    }
-    else
-    {
-        servo_stick_direction = 0;
+        dart_cmd.servo_enable = switch_is_up(remote_snapshot.rc.switch_left) ||
+                                switch_is_mid(remote_snapshot.rc.switch_left);
+        dart_cmd.servo_angle_deg = servo_target_deg;
+    } else {
+        stick_centered = 0;
     }
 #else
     dart_cmd.motion_mode = DART_AUTO_SEQUENCE;
     // 上电或失联后，必须先看到中/下档，再拨上档。周期号跨消息保持，避免丢启动沿。
     if (!online)
-        auto_armed = 0;
+        auto_armed = auto_running = 0;
     else if (switch_is_mid(remote_snapshot.rc.switch_right) ||
-             switch_is_down(remote_snapshot.rc.switch_right))
+             switch_is_down(remote_snapshot.rc.switch_right)) {
         auto_armed = 1;
+        auto_running = 0;
+    }
     else if (switch_is_up(remote_snapshot.rc.switch_right))
     {
         if (auto_armed)
         {
             if (++auto_cycle_id == 0) ++auto_cycle_id;
             auto_armed = 0;
+            auto_running = 1;
         }
-        dart_cmd.enable = DART_LAUNCH_ENABLED;
+        if (auto_running) dart_cmd.enable = DART_LAUNCH_ENABLED;
     }
-    // 与手动模式复用左拨杆/左摇杆的端点切换判定，传递事件编号而非短脉冲。
-    // 自动执行层只在回程到位后的等待阶段接收新事件。
-    if (dart_cmd.enable && switch_is_up(remote_snapshot.rc.switch_left))
-    {
-        int8_t previous_direction = servo_stick_direction;
-        DartServoApplyStickStep(remote_snapshot.rc.rocker_l1);
-        if (servo_stick_direction != 0 && servo_stick_direction != previous_direction &&
-            servo_target_deg == DART_SERVO_FIRE_ANGLE_DEG)
-            ++auto_release_id;
+    if (dart_cmd.enable && dart_auto.state == DART_AUTO_WAIT_RELEASE &&
+        switch_is_up(remote_snapshot.rc.switch_left)) {
+        if (ServoStickEdge(remote_snapshot.rc.rocker_l1) > 0) ++auto_release_id;
+    } else {
+        stick_centered = 0;
     }
-    else
-        servo_stick_direction = 0;
     dart_cmd.auto_cycle_id = auto_cycle_id;
     dart_cmd.auto_release_id = auto_release_id;
 #endif
+    if (previous_enable != dart_cmd.enable || previous_down != dart_cmd.switch_down)
+        ++enable_epoch;
+    dart_cmd.enable_epoch = enable_epoch;
     PubPushMessage(dart_cmd_pub, &dart_cmd);
 }

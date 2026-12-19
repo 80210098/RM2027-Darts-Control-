@@ -11,6 +11,8 @@ UART_HandleTypeDef huart1, huart3, huart6;
 static uint8_t *rx_buffer;
 static uint16_t rx_capacity;
 static uint32_t irq_mask;
+static uint32_t now_ms;
+uint32_t HAL_GetTick(void) { return now_ms; }
 static unsigned dma_restarts, callback_count;
 static USARTInstance *extra_uart;
 static unsigned pending_copy_interrupt;
@@ -127,11 +129,23 @@ static void test_remote(void)
         DaemonTask();
     expect_offline();
     unsigned old_restarts = dma_restarts;
+    huart3.RxState = HAL_UART_STATE_READY;
     DaemonTask();
     assert(dma_restarts > old_restarts);
+    old_restarts = dma_restarts;
+    huart3.RxState = HAL_UART_STATE_BUSY_RX;
+    DaemonTask();
+    assert(dma_restarts == old_restarts);
     valid_frame();
     assert(RemoteControlGetSnapshot(&snapshot));
     assert(!RemoteControlGetSnapshot(NULL));
+
+    now_ms = UINT32_MAX - 5;
+    valid_frame();
+    now_ms += RC_OFFLINE_TIMEOUT_MS - 1;
+    assert(RemoteControlGetSnapshot(&snapshot));
+    ++now_ms;
+    expect_offline(); // 守护任务尚未执行，也须按接收时间失效。
 
     // 持续非法帧绝不能喂狗；超时后需执行离线恢复。
     for (unsigned i = 0; i <= RC_OFFLINE_TIMEOUT_MS; ++i) {

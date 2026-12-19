@@ -2,6 +2,7 @@
 
 #include "dart_auto.h"
 #include "dart_cmd.h"
+#include "dart_diagnostics.h"
 #include "dart_yaw.h"
 #include "dart_vision.h"
 #include "remote_control.h"
@@ -56,6 +57,10 @@ static const DJISpeedGains return_gains[2] = {
 static float motor_3_step_target_deg;
 static uint8_t motor_3_step_active;
 static uint8_t motor_3_step_armed;
+_Static_assert(DART_MOTOR_3_MIN_TRAVEL_MM <= 0 && DART_MOTOR_3_MAX_TRAVEL_MM >= 0 &&
+               DART_MOTOR_3_MIN_TRAVEL_MM < DART_MOTOR_3_MAX_TRAVEL_MM &&
+               DART_MOTOR_3_MAX_LEAD_MM >= DART_MOTOR_3_STEP_MM,
+               "Check motor 3 travel bounds and maximum lead");
 
 #if DART_MOTOR_3_STEP_CENTER < 0 || DART_MOTOR_3_STEP_TRIGGER <= DART_MOTOR_3_STEP_CENTER || \
     DART_MOTOR_3_STEP_TRIGGER > DART_MOTOR_REMOTE_FULL_SCALE
@@ -222,7 +227,14 @@ static uint8_t DartMotorMoveTo(DJIMotorInstance *motor, uint8_t index,
         return 0;
     }
 
-    if (index < 2) motor_12_speed_ff[index] = 0;
+    if (index == 2) {
+        float degrees_per_mm = DART_MOTOR_3_MOTOR_REDUCTION_RATIO * 360.0f / DART_MOTOR_3_SCREW_LEAD_MM;
+        if (target_angle_deg < DART_MOTOR_3_MIN_TRAVEL_MM * degrees_per_mm ||
+            target_angle_deg > DART_MOTOR_3_MAX_TRAVEL_MM * degrees_per_mm) {
+            DartMotorStop(motor, index);
+            return 0;
+        }
+    }
     // 角度 PID 的输出就是速度目标；接近目标时自然低于此上限。
     DJIMotorOuterLoop(motor, ANGLE_LOOP);
     motor->motor_controller.angle_PID.MaxOut = fminf(speed_limit_dps, max_speed_dps);
@@ -251,7 +263,8 @@ static uint8_t PrepareTrajectory(DJIMotorTrajectory pair[2])
             .peer = motors[1 - i],
             .epoch = motor_zero_epoch[i],
             .issued_ms = dart_cmd.issued_ms,
-            .target_deg = target,
+            .reference = target,
+            .outer_loop = ANGLE_LOOP,
             .angle_deg = motor_angle_deg[i],
             .correction_limit_dps = fminf(correction, limit - fabsf(ff)),
             .speed_ff_dps = sign * ff,
@@ -276,31 +289,52 @@ static void CommitTrajectory(const DJIMotorTrajectory pair[2], uint8_t starting_
         }
         motor->trajectory = pair[i];
         motor_12_speed_ff[i] = pair[i].speed_ff_dps;
-        motor->motor_controller.pid_ref = pair[i].target_deg;
+        motor->motor_controller.pid_ref = pair[i].reference;
         motor->last_command_ms = pair[i].issued_ms;
         motor->command_feedback_epoch = pair[i].epoch;
-        DJIMotorOuterLoop(motor, ANGLE_LOOP);
+        DJIMotorOuterLoop(motor, pair[i].outer_loop);
         DJIMotorEnable(motor);
     }
 }
 
-// 遥控直接给速度目标，跳过角度环；零目标仍运行速度闭环。
-static void DartMotorRunSpeed(DJIMotorInstance *motor, uint8_t index, float speed_dps, float scale)
+// CMD 任务优先级更高，可能在执行任务取到命令后、PWM 提交前发布下档。
+static uint8_t CommandCurrent(uint32_t now)
 {
-    if (!DJIMotorFeedbackReady(motor) ||
-        !isfinite(speed_dps) || !isfinite(scale) || scale <= 0.0f ||
-        !DartMotorUpdateAngle(motor, index, 1))
-    {
-        DartMotorStop(motor, index);
-        return;
+    return dart_cmd.enable_epoch == DartCmdEnableEpoch() && DartControlSourceIsOnline() &&
+           now - dart_cmd.issued_ms <= DART_COMMAND_TIMEOUT_MS;
+}
+
+// 手动速度与内部位置接口也共用双机快照，避免在一帧中混用两次目标。
+static void ApplyMotorPair(uint8_t ready)
+{
+    uint8_t speed = dart_cmd.motion_mode == DART_REMOTE_SPEED;
+    float limit = speed ? DART_REMOTE_SPEED_SCALE * DART_MOTOR_REMOTE_FULL_SCALE :
+                           dart_cmd.motor_12_speed_limit_dps;
+    float ref = speed ? dart_cmd.motor_12_speed : dart_cmd.motor_12_target_angle_deg;
+    if (dart_cmd.motion_mode == DART_RETURN_HOME) ref = 0;
+    ready = ready && isfinite(ref) && isfinite(limit) && limit > 0;
+    if (speed) ref = fmaxf(-limit, fminf(limit, ref));
+    DJIMotorTrajectory pair[2];
+    for (unsigned i = 0; i < 2; ++i) {
+        float ceiling = i ? DART_MOTOR_2_ANGLE_MAX_SPEED_DPS : DART_MOTOR_1_ANGLE_MAX_SPEED_DPS;
+        pair[i] = (DJIMotorTrajectory){
+            .peer = motors[1 - i], .epoch = motor_zero_epoch[i], .issued_ms = dart_cmd.issued_ms,
+            .reference = ref, .outer_loop = speed ? SPEED_LOOP : ANGLE_LOOP,
+            .angle_deg = motor_angle_deg[i], .correction_limit_dps = fminf(limit, ceiling),
+            .current_ff = motor_12_current_ff[i],
+        };
     }
-    if (index < 2) motor_12_speed_ff[index] = 0;
-    float max_speed = scale * DART_MOTOR_REMOTE_FULL_SCALE;
-    DJIMotorOuterLoop(motor, SPEED_LOOP);
-    if (!DJIMotorSetRefForEpoch(motor, fmaxf(-max_speed, fminf(speed_dps, max_speed)),
-                               motor_zero_epoch[index]))
-        return;
-    DJIMotorEnable(motor);
+    uint32_t irq_state = __get_PRIMASK();
+    __disable_irq();
+    for (unsigned i = 0; i < 2; ++i)
+        ready &= DJIMotorFeedbackReady(motors[i]) && motors[i]->feedback_epoch == pair[i].epoch;
+    if (ready && CommandCurrent(HAL_GetTick()))
+        CommitTrajectory(pair, 0);
+    else {
+        DartMotorStop(motors[0], 0);
+        DartMotorStop(motors[1], 1);
+    }
+    __set_PRIMASK(irq_state);
 }
 
 static void DartMotor3ResetStep(void)
@@ -309,6 +343,7 @@ static void DartMotor3ResetStep(void)
     motor_3_step_armed = 0;
     dart_launch_state.motor_3_step_active = 0;
     dart_launch_state.motor_3_step_armed = 0;
+    dart_launch_state.motor_3_limit_active = 0;
 }
 
 static void DartMotor3RunStep(uint8_t ready)
@@ -341,9 +376,19 @@ static void DartMotor3RunStep(uint8_t ready)
         const float target = motor_3_step_target_deg + (input > 0 ? step_deg : -step_deg);
         if (!isfinite(target) || target == motor_3_step_target_deg)
             goto stop;
-        motor_3_step_target_deg = target;
         motor_3_step_armed = 0;
-        ++dart_launch_state.motor_3_step_count;
+        // 拒绝整步，不排队。靠近端点时仍可反向退出。
+        if (target < DART_MOTOR_3_MIN_TRAVEL_MM * degrees_per_mm ||
+            target > DART_MOTOR_3_MAX_TRAVEL_MM * degrees_per_mm ||
+            fabsf(target - motor_angle_deg[2]) > DART_MOTOR_3_MAX_LEAD_MM * degrees_per_mm +
+                                               DART_MOTOR_3_ANGLE_DEADBAND_DEG) {
+            ++dart_launch_state.motor_3_blocked_steps;
+            dart_launch_state.motor_3_limit_active = 1;
+        } else {
+            dart_launch_state.motor_3_limit_active = 0;
+            motor_3_step_target_deg = target;
+            ++dart_launch_state.motor_3_step_count;
+        }
     }
     if (!DartMotorMoveTo(dart_motor_3, 2, motor_3_step_target_deg,
                         DART_MOTOR_3_MOVE_SPEED_DPS, DART_MOTOR_3_ANGLE_MAX_SPEED_DPS, 0))
@@ -412,20 +457,36 @@ static void UpdateZeroRequest(uint8_t disabled)
 {
     if (!dart_launch_state.zero_request) return;
     dart_launch_state.zero_request = 0; // 只在本次处理，不延后重设运动中的零位
-    if (!disabled) return;
-    for (unsigned i = 0; i < 3; ++i)
-        if (!DJIMotorFeedbackReady(motors[i]) || !isfinite(motors[i]->measure.speed_aps) ||
-            fabsf(motors[i]->measure.speed_aps) > DART_AUTO_MOTOR_STOP_SPEED_DPS)
-            return;
-    for (unsigned i = 0; i < 3; ++i)
-    {
-        motor_zero_valid[i] = 0;
-        motor_reference_lost[i] = 0;
-        (void)DartMotorUpdateAngle(motors[i], i, 1);
+    if (!disabled || !dart_cmd.switch_down) return;
+    uint32_t irq_state = __get_PRIMASK();
+    __disable_irq();
+    uint8_t confirmed = CommandCurrent(HAL_GetTick());
+    for (unsigned i = 0; i < 3; ++i) {
+        DJIMotorInstance *motor = motors[i];
+        confirmed &= DJIMotorFeedbackReady(motor) && isfinite(motor->measure.total_angle) &&
+                     isfinite(motor->measure.speed_aps) &&
+                     fabsf(motor->measure.speed_aps) <= DART_AUTO_MOTOR_STOP_SPEED_DPS;
+        // 原参考仍可信时，禁止在半程把当前位置强制改成新的顶部。
+        if (i < 2 && dart_auto.recovery_required && motor_zero_valid[i] &&
+            motor->feedback_epoch == motor_zero_epoch[i] &&
+            fabsf(motor->measure.total_angle - motor_zero_angle_deg[i]) > DART_AUTO_MOTOR_TOLERANCE_DEG)
+            confirmed = 0;
     }
+    if (confirmed) {
+        for (unsigned i = 0; i < 3; ++i) {
+            motor_zero_valid[i] = 0;
+            motor_reference_lost[i] = 0;
+            (void)DartMotorUpdateAngle(motors[i], i, 1);
+        }
+        DartAutoConfirmHome();
+        dart_launch_state.zero_valid_mask = 7;
+        dart_launch_state.reference_lost_mask = 0;
+        dart_launch_state.motor_3_position_mm = 0;
+    }
+    __set_PRIMASK(irq_state);
 }
 
-void DartLaunchTask(void)
+static void DartLaunchStep(void)
 {
     // CMD 优先级更高，先取消息再计时，避免跨 tick 的新时间戳被无符号减法判为超时。
     if (SubGetMessage(dart_cmd_sub, &dart_cmd)) command_received = 1;
@@ -433,8 +494,7 @@ void DartLaunchTask(void)
     float dt = (float)(uint32_t)(now - last_update_ms) * 0.001f;
     last_update_ms = now;
     if (dt == 0.0f) dt = 0.001f;
-    uint8_t valid = command_received && DartControlSourceIsOnline() &&
-        (uint32_t)(now - dart_cmd.issued_ms) <= DART_COMMAND_TIMEOUT_MS &&
+    uint8_t valid = command_received && CommandCurrent(now) &&
         (dart_cmd.enable == DART_LAUNCH_DISABLED || dart_cmd.enable == DART_LAUNCH_ENABLED) &&
         (dart_cmd.motion_mode == DART_REMOTE_SPEED || dart_cmd.motion_mode == DART_AUTO_SEQUENCE ||
          dart_cmd.motion_mode == DART_MOVE_TO_TARGET || dart_cmd.motion_mode == DART_RETURN_HOME);
@@ -452,7 +512,7 @@ void DartLaunchTask(void)
     float vision_target = DartVisionStep(enabled, vision_selected, &vision_feedback, now);
     dart_launch_state.command_valid = valid;
     dart_launch_state.command_age_ms = now - dart_cmd.issued_ms;
-    UpdateZeroRequest(valid && !enabled);
+    if (enabled) UpdateZeroRequest(0);
 
     uint8_t ready[3];
     dart_launch_state.zero_valid_mask = 0;
@@ -479,6 +539,8 @@ void DartLaunchTask(void)
         DartFeedUpdate(0, 0, 0, 0);
         DartYawUpdate(0, 0, 0, 0, dt);
         DartAutoUpdate(0, dart_cmd.auto_cycle_id, NULL, now, &auto_output);
+        if (valid) dart_launch_state.output_fault = 0;
+        UpdateZeroRequest(valid);
         return;
     }
 
@@ -524,8 +586,7 @@ void DartLaunchTask(void)
         uint32_t irq_state = __get_PRIMASK();
         __disable_irq();
         uint32_t commit_ms = HAL_GetTick();
-        uint8_t command_ok = DartControlSourceIsOnline() &&
-                             commit_ms - dart_cmd.issued_ms <= DART_COMMAND_TIMEOUT_MS;
+        uint8_t command_ok = CommandCurrent(commit_ms);
         uint8_t feedback_ok = DartYawReferenceReady();
         for (unsigned i = 0; i < 3; ++i)
             feedback_ok &= DJIMotorFeedbackReady(motors[i]) &&
@@ -533,11 +594,14 @@ void DartLaunchTask(void)
         applied &= command_ok && feedback_ok;
         applied &= DartFeedUpdate(applied, auto_output.feed_angle_deg[0], auto_output.feed_angle_deg[1],
                                   auto_output.feed_angle_deg[2]);
-        DartServoUpdate(applied, auto_output.servo_angle_deg);
+        applied &= DartServoUpdate(applied, auto_output.servo_angle_deg);
         if (applied)
             CommitTrajectory(pair, previous != DART_AUTO_RETURN_HOME && auto_output.state == DART_AUTO_RETURN_HOME);
-        else
+        else {
             StopLaunchMotors();
+            DartServoUpdate(0, 0);
+            DartFeedUpdate(0, 0, 0, 0);
+        }
         __set_PRIMASK(irq_state);
         if (!applied)
         {
@@ -546,22 +610,24 @@ void DartLaunchTask(void)
             DartAutoRecordStop(reason, commit_ms);
             ObserveReturnDrive();
             DartYawStop();
-            feedback.ready = 0;
-            DartAutoUpdate(1, dart_cmd.auto_cycle_id, &feedback, HAL_GetTick(), &auto_output);
+            if (!command_ok) {
+                DartAutoUpdate(0, dart_cmd.auto_cycle_id, NULL, commit_ms, &auto_output);
+            } else if (reason == DART_STOP_OUTPUT) {
+                dart_launch_state.output_fault = 1;
+                DartAutoFailOutput(commit_ms, &auto_output);
+            } else {
+                feedback.ready = 0;
+                DartAutoUpdate(1, dart_cmd.auto_cycle_id, &feedback, commit_ms, &auto_output);
+            }
         }
         return;
     }
     DartAutoRecordStop(DART_STOP_CANCEL, now);
     DartAutoAbort();
+    if (dart_launch_state.output_fault) return;
+    ApplyMotorPair(ready[0] && ready[1]);
     if (dart_cmd.motion_mode == DART_REMOTE_SPEED)
     {
-        // 1、2 属于同一机构，一台反馈/参考失效时两台一起停。
-        if (ready[0] && ready[1])
-        {
-            DartMotorRunSpeed(dart_motor_1, 0, dart_cmd.motor_12_speed, DART_REMOTE_SPEED_SCALE);
-            DartMotorRunSpeed(dart_motor_2, 1, dart_cmd.motor_12_speed, DART_REMOTE_SPEED_SCALE);
-        }
-        else { DartMotorStop(dart_motor_1, 0); DartMotorStop(dart_motor_2, 1); }
         DartMotor3RunStep(ready[2]);
         if (vision_selected)
             DartYawUpdate(1, 0, vision_target, 0, dt);
@@ -572,14 +638,6 @@ void DartLaunchTask(void)
     {
         // 保留供程序调用的位置/回原位接口；不再由自动模式的中档触发。
         uint8_t home = dart_cmd.motion_mode == DART_RETURN_HOME;
-        if (ready[0] && ready[1])
-        {
-            DartMotorMoveTo(dart_motor_1, 0, home ? 0 : dart_cmd.motor_12_target_angle_deg,
-                           dart_cmd.motor_12_speed_limit_dps, DART_MOTOR_1_ANGLE_MAX_SPEED_DPS, !home);
-            DartMotorMoveTo(dart_motor_2, 1, home ? 0 : dart_cmd.motor_12_target_angle_deg,
-                           dart_cmd.motor_12_speed_limit_dps, DART_MOTOR_2_ANGLE_MAX_SPEED_DPS, !home);
-        }
-        else { DartMotorStop(dart_motor_1, 0); DartMotorStop(dart_motor_2, 1); }
         DartMotorMoveTo(dart_motor_3, 2, home ? 0 : dart_cmd.motor_3_target_angle_deg,
                        dart_cmd.motor_3_speed_limit_dps, DART_MOTOR_3_ANGLE_MAX_SPEED_DPS, !home);
         DartYawUpdate(1, 0, home ? 0 : dart_cmd.yaw_target_deg, 0, dt);
@@ -587,12 +645,13 @@ void DartLaunchTask(void)
     // 仅允许保留的两个端点；命令校验在任何 PWM 输出之前完成。
     uint8_t servo_valid = dart_cmd.servo_angle_deg == DART_SERVO_HIGH_ANGLE_DEG ||
                           dart_cmd.servo_angle_deg == DART_SERVO_LOW_ANGLE_DEG;
-    DartServoUpdate(dart_cmd.servo_enable == 1 && servo_valid, dart_cmd.servo_angle_deg);
     // 供镖控制独立于左拨杆；最终检查指令新鲜度，过期/失联关闭三路。
     uint32_t irq_state = __get_PRIMASK();
     __disable_irq();
-    uint8_t feed_enabled = dart_cmd.feed_enable == 1 && DartControlSourceIsOnline() &&
-        (uint32_t)(HAL_GetTick() - dart_cmd.issued_ms) <= DART_COMMAND_TIMEOUT_MS;
+    uint8_t fresh = CommandCurrent(HAL_GetTick());
+    uint8_t output_ok = DartServoUpdate(fresh && dart_cmd.servo_enable == 1 && servo_valid,
+                                        dart_cmd.servo_angle_deg);
+    uint8_t feed_enabled = output_ok && fresh && dart_cmd.feed_enable == 1;
     uint32_t feed_now = HAL_GetTick();
     uint16_t feed_angle_3 = dart_cmd.feed_angle_deg[2];
     if (dart_cmd.motion_mode == DART_REMOTE_SPEED) {
@@ -616,8 +675,35 @@ void DartLaunchTask(void)
     } else {
         manual_feed_state = FEED_MANUAL_IDLE;
     }
-    if (!DartFeedUpdate(feed_enabled, dart_cmd.feed_angle_deg[0], dart_cmd.feed_angle_deg[1],
-                       feed_angle_3))
+    output_ok &= DartFeedUpdate(feed_enabled, dart_cmd.feed_angle_deg[0], dart_cmd.feed_angle_deg[1],
+                                feed_angle_3);
+    if (!output_ok || !fresh) {
+        dart_launch_state.output_fault = !output_ok;
         manual_feed_state = FEED_MANUAL_IDLE;
+        DartServoUpdate(0, 0);
+        DartFeedUpdate(0, 0, 0, 0);
+        StopLaunchMotors();
+        DartMotor3ResetStep();
+        DartYawStop();
+    }
     __set_PRIMASK(irq_state);
+}
+
+void DartLaunchTask(void)
+{
+    uint32_t previous_ms = last_update_ms;
+    DartAutoState previous_stage = dart_auto.state;
+    DartLaunchStep();
+    uint8_t enabled = dart_launch_state.command_valid && dart_cmd.enable == DART_LAUNCH_ENABLED;
+    DartStopReason reason = DART_STOP_NONE;
+    if (!dart_launch_state.command_valid) {
+        reason = CommandStopReason(last_update_ms);
+    } else if (enabled && dart_launch_state.output_fault) {
+        reason = DART_STOP_OUTPUT;
+    } else if (dart_auto.state == DART_AUTO_FAULT && previous_stage != DART_AUTO_FAULT) {
+        reason = dart_return.stop_reason ? dart_return.stop_reason : DART_STOP_AUTO_FAULT;
+    } else if (enabled && (dart_launch_state.reference_lost_mask & 3u)) {
+        reason = DART_STOP_FEEDBACK;
+    }
+    DartDiagnosticsReport(enabled, reason, last_update_ms - previous_ms);
 }

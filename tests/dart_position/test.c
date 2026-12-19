@@ -4,9 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "robot_def.h"
+#include "tim.h"
 #include "dji_motor.h"
 #include "dart_cmd.h"
 #include "dart_launch.h"
+#include "dart_diagnostics.h"
 #include "dart_auto.h"
 #include "dart_yaw.h"
 #include "dart_vision.h"
@@ -17,7 +19,14 @@ CAN_HandleTypeDef hcan1, hcan2;
 int huart3;
 static RC_ctrl_t remote[2];
 static uint8_t online, pending, servo_on;
-static uint16_t servo_angle;
+TIM_HandleTypeDef htim1;
+static uint8_t fail_servo_start, fail_tx;
+static int reconnect_at_mailbox = -1;
+static unsigned ServoDegrees(void)
+{
+    const unsigned span = DART_SERVO_PULSE_MAX_US - DART_SERVO_PULSE_MIN_US;
+    return ((htim1.pulse - DART_SERVO_PULSE_MIN_US) * DART_SERVO_MAX_ANGLE_DEG + span / 2) / span;
+}
 static uint8_t feed_on, fail_feed_start;
 static uint16_t feed_angle[3];
 static uint32_t now_ms;
@@ -29,6 +38,7 @@ static DartLaunch_Ctrl_Cmd_s command;
 static Publisher_t publisher;
 static Subscriber_t subscriber;
 static int inject_after_last_command = -1;
+static int cancel_before_pwm;
 static int inject_during_pid = -1;
 static int interrupt_publish, interrupt_pid, publish_next_tick;
 static DJIMotorInstance *motor(unsigned i);
@@ -60,6 +70,11 @@ float DWT_GetDeltaT(uint32_t *count)
 void TestRestoreIRQ(uint32_t state)
 {
     (void)state;
+    if (cancel_before_pwm && motor(2)->last_command_ms == now_ms) {
+        cancel_before_pwm = 0;
+        remote[0].rc.switch_right = 2;
+        DartCmdTask();
+    }
     if (interrupt_publish && motor(0)->last_command_ms == now_ms) {
         interrupt_publish = 0;
         assert(motor(1)->last_command_ms == now_ms);
@@ -98,8 +113,18 @@ uint8_t SubGetMessage(Subscriber_t *sub, void *data)
     pending = 0;
     return 1;
 }
-void DartServoInit(void) {}
-void DartServoUpdate(uint8_t enable, uint16_t angle) { servo_on = enable; servo_angle = angle; }
+int HAL_TIM_PWM_Start(TIM_HandleTypeDef *timer, uint32_t channel)
+{
+    assert(timer == &htim1 && channel == TIM_CHANNEL_1);
+    servo_on = !fail_servo_start;
+    return fail_servo_start;
+}
+int HAL_TIM_PWM_Stop(TIM_HandleTypeDef *timer, uint32_t channel)
+{
+    assert(timer == &htim1 && channel == TIM_CHANNEL_1);
+    servo_on = 0;
+    return HAL_OK;
+}
 void DartFeedInit(void) { feed_on = 0; }
 uint8_t DartFeedUpdate(uint8_t enable, uint16_t angle_1, uint16_t angle_2, uint16_t angle_3)
 {
@@ -127,8 +152,16 @@ CANInstance *CANRegister(CAN_Init_Config_s *config)
     c->rx_id = config->rx_id; c->can_module_callback = config->can_module_callback;
     return c;
 }
-uint8_t CANTransmit(CANInstance *c, float timeout)
+uint8_t CANTransmitChecked(CANInstance *c, float timeout, void (*check)(CANInstance *))
 {
+    if (fail_tx) return 0;
+    if (reconnect_at_mailbox >= 0) {
+        unsigned axis = (unsigned)reconnect_at_mailbox;
+        reconnect_at_mailbox = -1;
+        motor(axis)->last_feedback_ms = now_ms - DJI_FEEDBACK_TIMEOUT_MS - 1u;
+        encoder(axis, 0);
+    }
+    check(c);
     (void)timeout; assert(c->txconf.StdId == 0x200);
     for (unsigned i = 0; i < 4; ++i)
         sent[i] = (int16_t)(((uint16_t)c->tx_buff[2*i] << 8) | c->tx_buff[2*i+1]);
@@ -151,10 +184,17 @@ static void feedback(void)
         motor(i)->measure.speed_aps = raw_speed[i];
     }
 }
-static void run(void) { DartLaunchTask(); DJIMotorControl(); }
+static void run(void) { DartLaunchTask(); DJIMotorControl(); DartDiagnosticsSample(); }
 static void tick_rc(void) { ++now_ms; feedback(); DartCmdTask(); run(); }
 static void tick_direct(void)
-{ ++now_ms; feedback(); command.issued_ms = now_ms; pending = 1; run(); }
+{
+    ++now_ms;
+    feedback();
+    command.issued_ms = now_ms;
+    command.enable_epoch = DartCmdEnableEpoch();
+    pending = 1;
+    run();
+}
 static void zero_output(void)
 { for (unsigned i = 0; i < 4; ++i) assert(sent[i] == 0); assert(!servo_on && !feed_on); }
 static void follow_targets(void)
@@ -183,10 +223,19 @@ static void direct_remote(void)
     command.motor_3_step_input = -DART_MOTOR_REMOTE_FULL_SCALE;
 }
 #if DART_CONTROL_MODE == 0
+static void arm_manual(void)
+{
+    memset(&remote[0].rc, 0, sizeof(remote[0].rc));
+    remote[0].rc.switch_right = 2;
+    remote[0].rc.switch_left = 1;
+    tick_rc(); zero_output();
+    remote[0].rc.switch_right = 3;
+    tick_rc(); assert(command.enable);
+}
 static void test_vision_yaw(void)
 {
     online = 1;memset(&remote[0], 0, sizeof(remote[0]));DartVisionInit();
-    remote[0].rc.switch_right = 3;tick_rc();
+    arm_manual();
     assert(command.enable && !command.yaw_vision);
     float target = dart_yaw.estimated_angle_deg + .07f;
     uint8_t bytes[DV_YAW_SIZE];DVEncodeYaw(target, bytes);
@@ -212,9 +261,13 @@ static void test_vision_yaw(void)
     // Lower, illegal switch values and remote offline stop all actuators.
     remote[0].rc.switch_right=2;tick_rc();zero_output();assert(!command.yaw_vision);
     remote[0].rc.switch_right=0;tick_rc();zero_output();
+    remote[0].rc.switch_right=1;tick_rc();zero_output();
+    arm_manual();
     remote[0].rc.switch_right=1;tick_rc();assert(command.yaw_vision);
     online=0;tick_rc();zero_output();assert(!command.yaw_vision);
-    online=1;tick_rc();assert(command.yaw_vision && !dart_vision.link_online);
+    online=1;tick_rc();zero_output();
+    arm_manual(); remote[0].rc.switch_right=1; tick_rc();
+    assert(command.yaw_vision && !dart_vision.link_online);
     DartVisionReceive(bytes,sizeof(bytes));tick_rc();assert(dart_vision.link_online);
     // Keep encoder feedback alive across the host timeout: hold measured angle.
     for(unsigned i=0;i<DART_VISION_LINK_TIMEOUT_MS+1;++i)tick_rc();
@@ -229,7 +282,15 @@ static void test_mode(void)
     DartCmdTask(); run(); zero_output();
     online = 1; DartCmdTask(); run(); // motors without feedback stay stopped
     assert(sent[1] == 0 && sent[2] == 0 && sent[3] == 0);
-    tick_rc();
+    tick_rc(); zero_output();
+    arm_manual();
+    remote[0].rc.rocker_r1 = 100; tick_rc();
+    online = 0; tick_rc(); zero_output();
+    online = 1; tick_rc(); zero_output();
+    remote[0].rc.switch_right = 2; tick_rc();
+    remote[0].rc.switch_right = 3; tick_rc(); zero_output();
+    arm_manual();
+    remote[0].rc.rocker_r1 = 100; remote[0].rc.rocker_l_ = -20; tick_rc();
     assert(sent[0] == -(int)(100 * DART_REMOTE_SPEED_SCALE * 8));
     assert(sent[1] == -sent[0] && sent[2] == 0);
     assert(command.motor_12_speed == 100 * DART_REMOTE_SPEED_SCALE);
@@ -251,9 +312,12 @@ static void test_mode(void)
     assert(fabsf(dart_launch_state.motor_3_target_mm) < 1e-5f);
     assert(dart_launch_state.motor_3_step_count == count + 1);
     remote[0].rc.rocker_l1 = -330; tick_rc();
-    assert(servo_on && servo_angle == DART_SERVO_READY_ANGLE_DEG);
+    assert(servo_on && ServoDegrees() == DART_SERVO_READY_ANGLE_DEG);
     remote[0].rc.rocker_l1 = 330; tick_rc();
-    assert(servo_on && servo_angle == DART_SERVO_FIRE_ANGLE_DEG);
+    assert(ServoDegrees() == DART_SERVO_READY_ANGLE_DEG);
+    remote[0].rc.rocker_l1 = 0; tick_rc();
+    remote[0].rc.rocker_l1 = 330; tick_rc();
+    assert(servo_on && ServoDegrees() == DART_SERVO_FIRE_ANGLE_DEG);
     remote[0].rc.dial = -660; tick_rc();
     assert(feed_on && feed_angle[0] == DART_FEED_SERVO_1_DOWN_ANGLE_DEG &&
                       feed_angle[1] == DART_FEED_SERVO_2_DOWN_ANGLE_DEG);
@@ -299,8 +363,7 @@ static void test_mode(void)
     }
     tick_rc(); assert(feed_angle[2] == DART_FEED_SERVO_3_RELEASE_ANGLE_DEG);
     // 禁能后重新使能，即使上升目标未变也重新等待。
-    remote[0].rc.switch_right = 2; tick_rc(); zero_output();
-    remote[0].rc.switch_right = 3; tick_rc();
+    arm_manual();
     assert(feed_on && feed_angle[2] == DART_FEED_SERVO_3_LOCK_ANGLE_DEG);
     for (unsigned i = 0; i < DART_FEED_UP_WAIT_MS - 1; ++i) {
         tick_rc(); assert(feed_angle[2] == DART_FEED_SERVO_3_LOCK_ANGLE_DEG);
@@ -360,7 +423,7 @@ static void test_mode(void)
     remote[0].rc.switch_right = 3; tick_rc(); zero_output();
     remote[0].rc.switch_right = 1; tick_rc();
     assert(command.auto_cycle_id == 1 && dart_auto.state == DART_AUTO_PREPARE);
-    assert(servo_on && servo_angle == DART_SERVO_FIRE_ANGLE_DEG);
+    assert(servo_on && ServoDegrees() == DART_SERVO_FIRE_ANGLE_DEG);
     assert(feed_on && feed_angle[0] == DART_FEED_SERVO_1_DOWN_ANGLE_DEG &&
                       feed_angle[1] == DART_FEED_SERVO_2_DOWN_ANGLE_DEG);
     assert(feed_angle[2] == DART_FEED_SERVO_3_LOCK_ANGLE_DEG);
@@ -380,7 +443,7 @@ static void test_mode(void)
         assert(motor(1)->motor_controller.speed_PID.Ref < 0);
         assert(fabsf(motor(0)->motor_controller.speed_PID.Ref) <= DART_AUTO_MOTOR_12_MAX_SPEED_DPS + .01f);
         assert(fabsf(motor(1)->motor_controller.speed_PID.Ref) <= DART_AUTO_MOTOR_12_MAX_SPEED_DPS + .01f);
-        assert(servo_angle == DART_SERVO_FIRE_ANGLE_DEG);
+        assert(ServoDegrees() == DART_SERVO_FIRE_ANGLE_DEG);
     }
     assert(motor(0)->motor_controller.speed_PID.Ref > 11000);
     // Both axes lag equally during cruise: position correction must share the total speed budget.
@@ -391,9 +454,9 @@ static void test_mode(void)
     assert(dart_auto.state == DART_AUTO_LOAD);
     assert(fabsf(motor(0)->motor_controller.speed_PID.Ref - DART_AUTO_MOTOR_12_MAX_SPEED_DPS) < .01f);
     assert(fabsf(motor(1)->motor_controller.speed_PID.Ref + DART_AUTO_MOTOR_12_MAX_SPEED_DPS) < .01f);
-    assert(servo_angle == DART_SERVO_FIRE_ANGLE_DEG);
+    assert(ServoDegrees() == DART_SERVO_FIRE_ANGLE_DEG);
     auto_follow_until(DART_AUTO_COCK);
-    assert(servo_angle == DART_SERVO_READY_ANGLE_DEG);
+    assert(ServoDegrees() == DART_SERVO_READY_ANGLE_DEG);
     assert(raw_angle[0] == 1200 + 52125 && raw_angle[1] == -2400 - 52125);
     assert(raw_angle[2] == 300 && raw_angle[3] == 500);
     auto_follow_until(DART_AUTO_RETURN_HOME);
@@ -404,7 +467,7 @@ static void test_mode(void)
         assert(motor(0)->motor_controller.speed_PID.Ref < 0);
         assert(motor(1)->motor_controller.speed_PID.Ref > 0);
         assert(fabsf(motor(0)->motor_controller.speed_PID.Ref) <= DART_AUTO_MOTOR_12_RETURN_MAX_SPEED_DPS + .01f);
-        assert(servo_angle == DART_SERVO_READY_ANGLE_DEG);
+        assert(ServoDegrees() == DART_SERVO_READY_ANGLE_DEG);
     }
     // 弹簧在回程把双机拉到轨迹前方 200°：必须立刻撤去前馈并下发反向刹车速度给定。
     follow_targets();
@@ -419,7 +482,7 @@ static void test_mode(void)
     assert(dart_auto.last_return_ms >= DART_AUTO_RETURN_MS && dart_auto.last_return_ms <= DART_AUTO_RETURN_MS + 2);
     for (unsigned i = 0; i < 30; ++i) tick_rc();
     assert(dart_auto.state == DART_AUTO_WAIT_RELEASE && !dart_auto.release_started);
-    assert(servo_angle == DART_SERVO_READY_ANGLE_DEG && raw_angle[0] == 1200 && raw_angle[1] == -2400);
+    assert(ServoDegrees() == DART_SERVO_READY_ANGLE_DEG && raw_angle[0] == 1200 && raw_angle[1] == -2400);
     // 左中/下档均不接受摇杆释放；必须左上档重新拨出。
     remote[0].rc.switch_left = 3;
     remote[0].rc.rocker_l1 = 0; tick_rc();
@@ -427,13 +490,14 @@ static void test_mode(void)
     assert(dart_auto.state == DART_AUTO_WAIT_RELEASE);
     remote[0].rc.switch_left = 2; tick_rc();
     assert(dart_auto.state == DART_AUTO_WAIT_RELEASE);
-    remote[0].rc.switch_left = 1;
+    remote[0].rc.switch_left = 1; tick_rc();
+    assert(dart_auto.state == DART_AUTO_WAIT_RELEASE && !dart_auto.release_started);
     remote[0].rc.rocker_l1 = 0; tick_rc();
     remote[0].rc.rocker_l1 = -660; tick_rc();
-    assert(dart_auto.state == DART_AUTO_WAIT_RELEASE && servo_angle == DART_SERVO_READY_ANGLE_DEG);
+    assert(dart_auto.state == DART_AUTO_WAIT_RELEASE && ServoDegrees() == DART_SERVO_READY_ANGLE_DEG);
     remote[0].rc.rocker_l1 = 0; tick_rc();
     remote[0].rc.rocker_l1 = 660; tick_rc();
-    assert(dart_auto.state == DART_AUTO_RELEASE && servo_angle == DART_SERVO_FIRE_ANGLE_DEG);
+    assert(dart_auto.state == DART_AUTO_RELEASE && ServoDegrees() == DART_SERVO_FIRE_ANGLE_DEG);
     auto_follow_until(DART_AUTO_PREPARE);
     assert(dart_auto.completed_cycles == 1 && command.auto_cycle_id == 1);
     auto_follow_until(DART_AUTO_WAIT_RELEASE);
@@ -455,7 +519,8 @@ static void test_mode(void)
 static void reset_reference(void)
 {
     memset(raw_angle, 0, sizeof(raw_angle)); memset(raw_speed, 0, sizeof(raw_speed));
-    command = (DartLaunch_Ctrl_Cmd_s){.enable=DART_LAUNCH_DISABLED,.motion_mode=DART_REMOTE_SPEED};
+    command = (DartLaunch_Ctrl_Cmd_s){.enable=DART_LAUNCH_DISABLED,.motion_mode=DART_REMOTE_SPEED,
+                                      .switch_down=1};
     dart_launch_state.zero_request = 1; dart_yaw.zero_request = 1;
     tick_direct(); zero_output(); assert(dart_launch_state.zero_valid_mask == 7 && dart_yaw.zero_valid);
 }
@@ -586,16 +651,18 @@ static void test_motor3_step_lifecycle(void)
     assert(fabsf(motor(2)->motor_controller.pid_ref - DART_MOTOR_3_STEP_MM*deg_per_mm) < .01f);
     assert(motor(2)->motor_controller.angle_PID.MaxOut ==
            fminf(DART_MOTOR_3_MOVE_SPEED_DPS, DART_MOTOR_3_ANGLE_MAX_SPEED_DPS));
-    // Center does not cancel an unfinished move, and the next pulse adds to its target.
+    // A second step cannot accumulate while the first remains pending.
     command.motor_3_step_input=0; tick_direct();
     assert(sent[2] > 0);
     command.motor_3_step_input=660; tick_direct();
-    assert(fabsf(dart_launch_state.motor_3_target_mm - 2*DART_MOTOR_3_STEP_MM) < 1e-5f);
+    assert(fabsf(dart_launch_state.motor_3_target_mm - DART_MOTOR_3_STEP_MM) < 1e-5f);
+    assert(dart_launch_state.motor_3_limit_active && dart_launch_state.motor_3_blocked_steps);
+    assert(dart_launch_state.motor_3_step_count == count + 1);
     float target = motor(2)->motor_controller.pid_ref;
     for (unsigned i=0;i<100;++i) tick_direct();
     assert(motor(2)->motor_controller.pid_ref == target);
     follow_targets(); tick_direct();
-    assert(fabsf(dart_launch_state.motor_3_position_mm - 2*DART_MOTOR_3_STEP_MM) < 1e-5f);
+    assert(fabsf(dart_launch_state.motor_3_position_mm - DART_MOTOR_3_STEP_MM) < 1e-5f);
     assert(sent[2] == 0 && motor(2)->stop_flag == MOTOR_ENABLED);
     raw_angle[2]-=100; tick_direct(); // Position loop restores a disturbed slider.
     assert(sent[2] > 0 && motor(2)->motor_controller.pid_ref == target);
@@ -632,7 +699,7 @@ static void test_motor3_step_lifecycle(void)
     command.motor_3_step_input=0;tick_direct();
     command.motor_3_step_input=660;tick_direct();assert(sent[2]>0);
     online=0;run();assert(sent[2]==0 && !dart_launch_state.motor_3_step_active);online=1;
-    puts("PASS motor 3 lifecycle: neutral arming, thresholds, mm/gear conversion, target accumulation, hold, speed cap, cancel/re-enable, stale RC, reconnect and re-zero");
+    puts("PASS motor 3: neutral arming, bounded steps, hold, speed cap, cancel/re-enable, stale RC, reconnect and re-zero");
 }
 static void test_positions_and_feedforward(void)
 {
@@ -666,6 +733,14 @@ static void test_positions_and_feedforward(void)
 static void test_failures(void)
 {
     reset_reference(); direct_remote(); tick_direct(); assert(sent[2]!=0);
+    // 一路速度环计算失败，必须整对抑制，3 号独立工作。
+    float kp = motor(0)->motor_controller.speed_PID.Kp;
+    motor(0)->motor_controller.speed_PID.Kp = NAN;
+    DJIMotorControl();
+    assert(!motor(0)->frame_ready && motor(1)->frame_ready);
+    assert(!g_dji_motor_debug[1].control_ready && sent[0] == 0 && sent[1] == 0 && sent[2]);
+    motor(0)->motor_controller.speed_PID.Kp = kp;
+    reset_reference(); direct_remote(); tick_direct();
     // A reconnect may precede the next launch task while its command is still fresh.
     // The driver must not run the old reference against a new multi-turn epoch.
     uint32_t epoch = motor(0)->feedback_epoch;
@@ -700,7 +775,8 @@ static void test_failures(void)
 }
 static void test_release_reconnect_window(void)
 {
-    for (unsigned axis = 0; axis <= 3; axis += 3) {
+    for (unsigned scenario = 0; scenario < 3; ++scenario) {
+        unsigned axis = scenario == 0 ? 0 : 3;
         reset_reference();
         DartAutoInit();
         for (unsigned i = 0; i < 2; ++i) dart_auto_config.motor_travel_deg[i] = 0;
@@ -716,14 +792,21 @@ static void test_release_reconnect_window(void)
         dart_auto_config.release_ms = 4;
         dart_auto_config.stage_timeout_ms = 1000;
         command = (DartLaunch_Ctrl_Cmd_s){.enable=DART_LAUNCH_ENABLED,
-            .motion_mode=DART_AUTO_SEQUENCE, .auto_cycle_id=100+axis};
+            .motion_mode=DART_AUTO_SEQUENCE, .auto_cycle_id=100+scenario};
         for (unsigned i = 0; i < 100 && dart_auto.state != DART_AUTO_WAIT_RELEASE; ++i)
             tick_direct();
         assert(dart_auto.state == DART_AUTO_WAIT_RELEASE && !dart_auto.release_started);
         ++command.auto_release_id; // 此次执行本会输出释放角，在最终PWM校验前注入重连。
-        inject_after_last_command = (int)axis;
+        if (scenario == 2) {
+            remote[0].rc.switch_right = 1;
+            DartLaunch_Ctrl_Cmd_s saved = command;
+            DartCmdTask();
+            command = saved;
+            cancel_before_pwm = 1;
+        } else inject_after_last_command = (int)axis;
         tick_direct();
-        assert(inject_after_last_command == -1);
+        assert(!cancel_before_pwm && inject_after_last_command == -1);
+        if (scenario == 2) assert(dart_return.stop_reason == DART_STOP_CANCEL);
         assert(dart_auto.state == DART_AUTO_FAULT && !servo_on);
         zero_output();
     }
@@ -762,7 +845,9 @@ static void test_feed_manual_timing(void)
     assert(feed_angle[2] == DART_FEED_SERVO_3_RELEASE_ANGLE_DEG);
     // 输出失败也清除释放状态，恢复输出不能立即释放。
     fail_feed_start = 1; tick_direct(); assert(!feed_on);
-    fail_feed_start = 0; tick_direct();
+    fail_feed_start = 0; tick_direct(); zero_output();
+    command.enable = DART_LAUNCH_DISABLED; tick_direct();
+    command.enable = DART_LAUNCH_ENABLED; tick_direct();
     assert(feed_on && feed_angle[2] == DART_FEED_SERVO_3_LOCK_ANGLE_DEG);
     command.feed_enable = 0; tick_direct(); assert(!feed_on);
     puts("PASS feed manual timing: rising gap restarts wait, released state survives gaps/wrap, stale command and PWM failure still reset");
@@ -782,8 +867,81 @@ static void test_feed_output_failure(void)
     tick_direct();
     assert(dart_auto.state == DART_AUTO_FAULT); // 输出恢复也不能补发当前周期
     zero_output();
+    reset_reference();
+    command = (DartLaunch_Ctrl_Cmd_s){.enable=DART_LAUNCH_ENABLED,
+        .motion_mode=DART_AUTO_SEQUENCE, .auto_cycle_id=201};
+    fail_servo_start = 1; tick_direct(); zero_output();
+    assert(dart_auto.fault == DART_AUTO_FAULT_OUTPUT && htim1.pulse == 0);
+    assert(dart_return.stop_reason == DART_STOP_OUTPUT && dart_return.stop_fault == DART_AUTO_FAULT_OUTPUT);
+    fail_servo_start = 0; tick_direct(); zero_output();
+    assert(dart_auto.recovery_required && dart_auto.completed_cycles == 0);
     puts("PASS feed PWM failure: paired platform stop, all launch outputs stopped, cycle stays faulted");
 }
+
+static void test_recovery(void)
+{
+    reset_reference();
+    command = (DartLaunch_Ctrl_Cmd_s){.enable = DART_LAUNCH_ENABLED,
+        .motion_mode = DART_AUTO_SEQUENCE, .auto_cycle_id = 210};
+    for (unsigned i = 0; i < 2500 && dart_auto.state != DART_AUTO_LOAD; ++i)
+        tick_direct();
+    assert(dart_auto.state == DART_AUTO_LOAD);
+    command.enable = DART_LAUNCH_DISABLED;
+    command.switch_down = 1;
+    raw_angle[0] = 1200;
+    raw_angle[1] = -1200;
+    tick_direct(); zero_output();
+    assert(dart_auto.recovery_required && dart_return.stop_stage == DART_AUTO_LOAD);
+    dart_launch_state.zero_request = 1;
+    tick_direct(); zero_output();
+    assert(dart_auto.recovery_required && !dart_launch_state.zero_request);
+    raw_angle[0] = 0;
+    raw_angle[1] = -DART_AUTO_MOTOR_TOLERANCE_DEG - 1;
+    dart_launch_state.zero_request = 1;
+    tick_direct(); assert(dart_auto.recovery_required);
+    raw_angle[1] = 0;
+    raw_speed[2] = DART_AUTO_MOTOR_STOP_SPEED_DPS + 1;
+    dart_launch_state.zero_request = 1;
+    tick_direct(); assert(dart_auto.recovery_required);
+    raw_speed[2] = 0;
+    command.switch_down = 0;
+    dart_launch_state.zero_request = 1;
+    tick_direct(); assert(dart_auto.recovery_required);
+    command.switch_down = 1;
+    tick_direct(); assert(dart_auto.recovery_required); // 拒绝的请求不可延后生效
+    dart_launch_state.zero_request = 1;
+    tick_direct(); zero_output();
+    assert(!dart_auto.recovery_required && !dart_auto.fault && dart_auto.state == DART_AUTO_IDLE);
+    command.enable = DART_LAUNCH_ENABLED;
+    command.switch_down = 0;
+    tick_direct(); zero_output();
+    assert(dart_auto.state == DART_AUTO_IDLE);
+    ++command.auto_cycle_id;
+    tick_direct(); assert(dart_auto.state == DART_AUTO_PREPARE && servo_on && feed_on);
+    puts("PASS recovery: half travel, near endpoint, motion, wrong switch, zero confirmation and fresh cycle");
+}
+static void test_diagnostics(void)
+{
+    dart_fault_snapshot.clear_request = 1;
+    reset_reference();
+    assert(!dart_fault_snapshot.valid);
+    direct_remote();
+    for (unsigned i = 0; i < DART_TRACE_CAPACITY; ++i) tick_direct();
+    fail_tx = 1; tick_direct(); fail_tx = 0;
+    assert(dart_fault_snapshot.valid && dart_fault_snapshot.reason == DART_STOP_CAN_TX);
+    assert(dart_fault_snapshot.can_consecutive_fail == 1 && dart_fault_snapshot.sample.time_ms == now_ms);
+    uint32_t fault_time = now_ms;
+    dart_fault_snapshot.clear_request = 1;
+    for (unsigned i = 0; i < DART_TRACE_AFTER_FAULT + 3; ++i) tick_direct();
+    assert(dart_trace.frozen && dart_trace.count == DART_TRACE_CAPACITY);
+    assert(dart_trace.samples[dart_fault_snapshot.trace_index].time_ms == fault_time);
+    assert(dart_fault_snapshot.sample.time_ms == fault_time);
+    dart_fault_snapshot.clear_request = 1;
+    reset_reference();
+    assert(!dart_fault_snapshot.valid && !dart_trace.frozen);
+    puts("PASS diagnostics: first CAN event, pre/post samples, freeze and disabled-only clear");
+}
+
 int main(int argc, char **argv)
 {
     DartVisionInit();DartCmdInit();DartLaunchInit();assert(can_count==4);
@@ -812,6 +970,8 @@ int main(int argc, char **argv)
     test_motor3_step_lifecycle();test_positions_and_feedforward();test_failures();
     test_release_reconnect_window();
     test_feed_manual_timing();test_feed_output_failure();
+    test_recovery();
+    test_diagnostics();
     PIDInstance pid;PID_Init_Config_s conf={.Kp=2,.MaxOut=10,.DeadBand=.01f};
     PIDInit(&pid,&conf);assert(fabsf(PIDCalculate(&pid,0,.25f)-.5f)<1e-6f);
     puts("PASS PID fractional errors retain precision");

@@ -1,0 +1,50 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "dart",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "DART_PID_CAPTURE_ENABLE": "0" }
+    },
+    {
+      "name": "default",
+      "displayName": "跟随 robot_def.h · Ozone",
+      "inherits": "dart",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": { "DART_CONTROL_MODE": "", "DART_PID_CAPTURE_ENABLE": "" }
+    },
+    {
+      "name": "manual",
+      "displayName": "0 · 遥控器手动",
+      "inherits": "dart",
+      "cacheVariables": { "DART_CONTROL_MODE": "0" }
+    },
+    {
+      "name": "remote_auto",
+      "displayName": "1 · 遥控器自动",
+      "inherits": "dart",
+      "cacheVariables": { "DART_CONTROL_MODE": "1" }
+    },
+    {
+      "name": "bluetooth_auto",
+      "displayName": "2 · 蓝牙自动",
+      "inherits": "dart",
+      "cacheVariables": { "DART_CONTROL_MODE": "2" }
+    },
+    {
+      "name": "pid_capture",
+      "displayName": "0 · 遥控器手动 + PID 采集",
+      "inherits": "manual",
+      "cacheVariables": { "DART_PID_CAPTURE_ENABLE": "1" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "default", "configurePreset": "default" },
+    { "name": "manual", "configurePreset": "manual" },
+    { "name": "remote_auto", "configurePreset": "remote_auto" },
+    { "name": "bluetooth_auto", "configurePreset": "bluetooth_auto" },
+    { "name": "pid_capture", "configurePreset": "pid_capture" }
+  ]
+}

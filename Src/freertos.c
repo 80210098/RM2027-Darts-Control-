@@ -47,6 +47,12 @@
 
 /* Private variables ---------------------------------------------------------*/
 /* USER CODE BEGIN Variables */
+// Ozone 读取各任务启动以来的最小剩余栈（字节），每秒由普通优先级任务更新。
+volatile struct {
+    uint32_t command, launch, motor, daemon, background, ins;
+    uint32_t samples;
+} dart_stack_free_bytes;
+
 osThreadId_t supercapTaskHandle;
 const osThreadAttr_t supercapTask_attributes = {
   .name = "supercapTask",
@@ -71,7 +77,7 @@ const osThreadAttr_t INSTask_attributes = {
 };
 const osThreadAttr_t CMD_attributes = {
   .name = "CMD",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityHigh7,
 };
 /* Definitions for Shoot */
@@ -92,7 +98,7 @@ const osThreadAttr_t motorControl_attributes = {
 osThreadId_t DaemonHandle;
 const osThreadAttr_t Daemon_attributes = {
   .name = "Daemon",
-  .stack_size = 128 * 4,
+  .stack_size = 256 * 4,
   .priority = (osPriority_t) osPriorityHigh,
 };
 
@@ -173,10 +179,22 @@ void StartDefaultTask(void *argument)
   MX_USB_DEVICE_Init();
   /* USER CODE BEGIN StartDefaultTask */
     UNUSED(argument);
+    uint32_t last_stack_sample = HAL_GetTick();
     for (;;) {
         DartSpeedBoard_Process();
         HX711Poll(); // 无数据立即返回，兼容模块的 10/80 SPS
-        DartVisionUSBPoll(HAL_GetTick());
+        uint32_t now = HAL_GetTick();
+        DartVisionUSBPoll(now);
+        if (now - last_stack_sample >= 1000u) {
+            last_stack_sample = now;
+            dart_stack_free_bytes.command = osThreadGetStackSpace(CMDHandle);
+            dart_stack_free_bytes.launch = osThreadGetStackSpace(ShootHandle);
+            dart_stack_free_bytes.motor = osThreadGetStackSpace(motorControlHandle);
+            dart_stack_free_bytes.daemon = osThreadGetStackSpace(DaemonHandle);
+            dart_stack_free_bytes.background = osThreadGetStackSpace(defaultTaskHandle);
+            dart_stack_free_bytes.ins = osThreadGetStackSpace(INSTaskHandle);
+            ++dart_stack_free_bytes.samples;
+        }
         osDelay(1);
     }
   /* USER CODE END StartDefaultTask */

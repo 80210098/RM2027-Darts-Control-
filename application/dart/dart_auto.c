@@ -55,13 +55,15 @@ static struct {
     float tracking_error_deg[2];
     float sync_error_deg;
     uint32_t motion_started_ms;
-    uint32_t motion_last_ms;
+    uint32_t last_update_ms;
     uint32_t motion_elapsed_ms;
     uint32_t last_move_ms;
     uint32_t last_return_ms;
     uint8_t stable;
     uint8_t release_started;
     uint8_t restart_armed;
+    uint8_t home_valid;
+    uint8_t recovery_required;
     DartAutoConfig config;
     DartAutoOutput output;
 } context;
@@ -179,9 +181,11 @@ void DartAutoRecordStop(DartStopReason reason, uint32_t now_ms)
 
 static void Fault(DartAutoFault fault, uint32_t now_ms)
 {
+    context.recovery_required = 1;
     context.fault = fault;
     DartAutoRecordStop(fault == DART_AUTO_FAULT_NOT_READY || fault == DART_AUTO_FAULT_INVALID_FEEDBACK ?
                        DART_STOP_FEEDBACK : DART_STOP_AUTO_FAULT, now_ms);
+    if (Active()) dart_return.stop_fault = fault;
     context.output.enable = 0;
     memset(context.output.motor_speed_ff_dps, 0, sizeof(context.output.motor_speed_ff_dps));
     SetState(DART_AUTO_FAULT, now_ms);
@@ -203,7 +207,7 @@ static uint8_t Settled(uint8_t at_target, uint32_t now_ms)
 // 两台共享同一时间进度，位置与速度参考均不跨越起终点。
 static void StartMotion(const DartAutoFeedback *feedback, const float goal[2], uint32_t now_ms)
 {
-    context.motion_started_ms = context.motion_last_ms = now_ms;
+    context.motion_started_ms = now_ms;
     context.motion_elapsed_ms = 0;
     for (unsigned i = 0; i < 2; ++i) {
         context.motion_start_deg[i] = feedback->motor_angle_deg[i];
@@ -267,9 +271,6 @@ static DartAutoFault UpdateMotion(const DartAutoFeedback *feedback, uint32_t now
 {
     uint32_t elapsed = now_ms - context.motion_started_ms;
     uint32_t duration = MotionDuration();
-    if ((uint32_t)(now_ms - context.motion_last_ms) > DART_COMMAND_TIMEOUT_MS)
-        return DART_AUTO_FAULT_SCHEDULER_GAP;
-    context.motion_last_ms = now_ms;
     context.motion_elapsed_ms = elapsed;
     if (elapsed >= duration + context.config.settle_ms + context.config.motion_grace_ms)
         return DART_AUTO_FAULT_MOTION_TIMEOUT;
@@ -390,6 +391,7 @@ static void Publish(uint32_t now_ms, DartAutoOutput *output)
     dart_auto.stable_elapsed_ms = context.stable ? (uint32_t)(now_ms - context.stable_started_ms) : 0;
     dart_auto.progress_percent = progress[context.state];
     dart_auto.release_started = context.release_started;
+    dart_auto.recovery_required = context.recovery_required;
     dart_auto.completed_cycles = context.completed_cycles;
     for (unsigned i = 0; i < 2; ++i) {
         dart_auto.home_angle_deg[i] = context.home_angle_deg[i];
@@ -423,12 +425,43 @@ void DartAutoInit(void)
 
 void DartAutoAbort(void)
 {
+    if (context.state >= DART_AUTO_LOAD && context.state <= DART_AUTO_RELEASE) {
+        context.recovery_required = 1;
+        context.state = DART_AUTO_FAULT;
+        context.fault = DART_AUTO_FAULT_RECOVERY_REQUIRED;
+        dart_return.stop_fault = context.fault;
+    }
     context.output.enable = 0;
     memset(context.output.motor_speed_ff_dps, 0, sizeof(context.output.motor_speed_ff_dps));
     context.stable = 0;
     if (context.state != DART_AUTO_FAULT) context.state = DART_AUTO_IDLE;
     dart_auto.state = context.state;
+    dart_auto.fault = context.fault;
+    dart_auto.recovery_required = context.recovery_required;
     dart_auto.stable_elapsed_ms = 0;
+}
+
+// 执行层仅在禁能、人工请求、反馈有效且静止时调用。保留已消耗的启动号。
+void DartAutoConfirmHome(void)
+{
+    if (Active()) return;
+    context.recovery_required = 0;
+    context.home_valid = 1;
+    context.home_angle_deg[0] = context.home_angle_deg[1] = 0;
+    context.fault = DART_AUTO_FAULT_NONE;
+    context.state = DART_AUTO_IDLE;
+    context.release_started = 0;
+    context.restart_armed = 1;
+    dart_auto.state = DART_AUTO_IDLE;
+    dart_auto.fault = DART_AUTO_FAULT_NONE;
+    dart_auto.recovery_required = dart_auto.release_started = 0;
+    dart_auto.home_angle_deg[0] = dart_auto.home_angle_deg[1] = 0;
+}
+
+void DartAutoFailOutput(uint32_t now_ms, DartAutoOutput *output)
+{
+    Fault(DART_AUTO_FAULT_OUTPUT, now_ms);
+    Publish(now_ms, output);
 }
 
 void DartAutoUpdate(uint8_t enabled, uint32_t cycle_id,
@@ -439,7 +472,7 @@ void DartAutoUpdate(uint8_t enabled, uint32_t cycle_id,
     if (!enabled) {
         DartAutoAbort();
         context.restart_armed = 1;
-        if (context.cycle_id != cycle_id) {
+        if (cycle_id && context.cycle_id != cycle_id) {
             context.cycle_id = cycle_id;
             context.cycle_started_ms = now_ms;
             context.stage_started_ms = now_ms;
@@ -461,6 +494,12 @@ void DartAutoUpdate(uint8_t enabled, uint32_t cycle_id,
     if (context.cycle_id != cycle_id) {
         context.cycle_id = cycle_id; // 在验证前消耗触发，故障也不能自动重试。
         context.restart_armed = 0;
+        if (context.recovery_required) {
+            // 保留最初故障码，反复拨上档只消耗启动沿。
+            Publish(now_ms, output);
+            return;
+        }
+        dart_return = (DartReturnDebug){0};
         context.cycle_started_ms = now_ms;
         context.stage_started_ms = now_ms;
         context.fault = DART_AUTO_FAULT_NONE;
@@ -468,23 +507,40 @@ void DartAutoUpdate(uint8_t enabled, uint32_t cycle_id,
         context.last_move_ms = context.last_return_ms = 0;
         context.release_started = 0;
         DartAutoFault fault = CheckFeedback(feedback);
+        if (fault == DART_AUTO_FAULT_NONE) {
+            for (unsigned i = 0; i < 2; ++i) {
+                if (fabsf(feedback->motor_speed_dps[i]) > DART_AUTO_MOTOR_STOP_SPEED_DPS ||
+                    (context.home_valid && fabsf(feedback->motor_angle_deg[i] - context.home_angle_deg[i]) >
+                                           DART_AUTO_MOTOR_TOLERANCE_DEG))
+                    fault = DART_AUTO_FAULT_RECOVERY_REQUIRED;
+            }
+        }
         if (fault != DART_AUTO_FAULT_NONE) {
             Fault(fault, now_ms);
         } else {
-            memcpy(context.home_angle_deg, feedback->motor_angle_deg, sizeof(context.home_angle_deg));
+            if (!context.home_valid) {
+                memcpy(context.home_angle_deg, feedback->motor_angle_deg, sizeof(context.home_angle_deg));
+                context.home_valid = 1;
+            }
+            context.home_angle_deg[2] = feedback->motor_angle_deg[2];
             context.home_yaw_deg = feedback->yaw_angle_deg;
+            context.last_update_ms = now_ms;
             BeginCycle(now_ms);
         }
         Publish(now_ms, output);
         return;
     }
     if (Active()) {
+        uint32_t gap_ms = now_ms - context.last_update_ms;
+        context.last_update_ms = now_ms;
         DartAutoFault fault = CheckFeedback(feedback);
         if (fault != DART_AUTO_FAULT_NONE) {
             Fault(fault, now_ms);
         } else if (context.state != DART_AUTO_WAIT_RELEASE &&
                    (uint32_t)(now_ms - context.stage_started_ms) >= context.config.stage_timeout_ms) {
             Fault(DART_AUTO_FAULT_TIMEOUT, now_ms);
+        } else if (gap_ms > DART_COMMAND_TIMEOUT_MS) {
+            Fault(DART_AUTO_FAULT_SCHEDULER_GAP, now_ms);
         } else {
             if (context.state == DART_AUTO_RETURN_HOME) ObserveReturn(feedback, now_ms);
             fault = TravelGuard(feedback);
